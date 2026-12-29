@@ -1,0 +1,8 @@
+{
+  "name": "NOUB LAB",
+  "description": "منصة هندسية ثلاثية الأبعاد لمحاكاة معمارية التحكم العصبي (المخ، جذع المخ، النخاع الشوكي، العصبون الحركي ألفا) وتصميم الواجهات العصبية للروبوتات.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

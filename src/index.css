@@ -1,0 +1,773 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Cairo", "IBM Plex Sans Arabic", ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --font-display: "Cairo", "IBM Plex Sans Arabic", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "IBM Plex Mono", "IBM Plex Sans Arabic", ui-monospace, SFMono-Regular, monospace;
+}
+
+/* =========================================================
+   THEME 1: نهاري 4B (4B Light — Spec Default)
+   ========================================================= */
+:root,
+[data-theme="light"] {
+  color-scheme: light;
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-top: env(safe-area-inset-top, 0px);
+
+  --app-bg: #F3F7FC;
+  --app-shell-bg: #E4EDF7;
+  --app-surface: #FFFFFF;
+  --app-surface-elevated: #FFFFFF;
+  --app-surface-2: #EEF3F9;
+  --app-input-bg: #F6F9FD;
+  --app-input-border: #CBD5E1;
+  --app-heading: #0E1A2B;
+  --app-text: #162438;
+  --app-muted: #5A6A80;
+  --app-muted-2: #7A899E;
+
+  --app-primary: #2563EB;
+  --app-primary-hover: #1D4ED8;
+  --app-primary-soft: rgba(37, 99, 235, 0.10);
+  --app-primary-border: rgba(37, 99, 235, 0.30);
+  --app-text-on-accent: #FFFFFF;
+
+  --app-gold: #EA580C;
+  --app-turquoise: #0891B2;
+  --app-accent-soft: rgba(8, 145, 178, 0.10);
+  --app-palette-1: #F3F7FC;
+  --app-palette-2: #2563EB;
+  --app-palette-3: #0891B2;
+  --app-palette-4: #EA580C;
+
+  --app-border: #DDE5F0;
+  --app-border-strong: #C3D0E0;
+  --app-hover: #EDF3FA;
+
+  --app-success: #15803D;
+  --app-success-soft: rgba(22, 163, 74, 0.10);
+  --app-success-border: rgba(22, 163, 74, 0.38);
+  --app-success-text: #14532D;
+
+  --app-warning: #B45309;
+  --app-warning-soft: rgba(245, 158, 11, 0.12);
+  --app-warning-border: rgba(217, 119, 6, 0.42);
+  --app-warning-text: #78350F;
+
+  --app-danger: #DC2626;
+  --app-danger-soft: rgba(220, 38, 38, 0.10);
+  --app-danger-border: rgba(220, 38, 38, 0.35);
+  --app-danger-text: #7F1D1D;
+
+  --card-done-bg: #ECFDF5;
+  --card-done-border: rgba(22, 163, 74, 0.48);
+  --app-card-shadow: 0 2px 10px -2px rgba(15, 38, 68, 0.06);
+
+  --topbar-bg: #1D426E;
+  --topbar-text: #FFFFFF;
+  --topbar-muted: rgba(226, 238, 252, 0.80);
+  --topbar-border: rgba(255, 255, 255, 0.14);
+  --topbar-shadow: 0 4px 18px rgba(15, 38, 68, 0.18);
+  --topbar-btn-bg: #2563EB;
+  --topbar-btn-hover: #1D4ED8;
+  --topbar-btn-text: #FFFFFF;
+
+  --sidebar-bg: #FFFFFF;
+  --sidebar-text: #0E1A2B;
+  --sidebar-muted: #5F6E82;
+  --sidebar-border: #E2E8F0;
+  --sidebar-hover: #F1F5F9;
+  --sidebar-active-bg: #2563EB;
+  --sidebar-active-text: #FFFFFF;
+  --sidebar-active-shadow: 0 4px 16px rgba(37, 99, 235, 0.34);
+  --sidebar-btn-bg: #F1F5F9;
+  --sidebar-btn-border: #CBD5E1;
+  --sidebar-logout-bg: rgba(220, 38, 38, 0.08);
+  --sidebar-logout-text: #B91C1C;
+  --sidebar-logout-border: rgba(220, 38, 38, 0.30);
+  --sidebar-lang-color: #1E140B;
+  --sidebar-theme-color: #7C3F0E;
+  --sidebar-account-color: #0F5288;
+
+  --sheet-backdrop: rgba(15, 38, 68, 0.55);
+  --sheet-bg: #FFFFFF;
+  --sheet-header-bg: #F6F9FD;
+  --sheet-footer-bg: #EEF3F9;
+  --sheet-border: #DDE5F0;
+
+  --toast-success-bg: #15803D;
+  --toast-success-border: rgba(22, 163, 74, 0.85);
+  --toast-error-bg: #DC2626;
+  --toast-error-border: rgba(220, 38, 38, 0.85);
+
+  --primary-glow: 0 6px 20px rgba(37, 99, 235, 0.28);
+  --scroll-track: rgba(14, 26, 43, 0.05);
+  --scroll-thumb: rgba(37, 99, 235, 0.30);
+  --scroll-thumb-hover: rgba(23, 56, 97, 0.55);
+}
+
+/* =========================================================
+   THEME 2: ليلي 4B (4B Dark)
+   ========================================================= */
+.dark,
+[data-theme="dark"] {
+  color-scheme: dark;
+  --app-bg: #08121E;
+  --app-shell-bg: #050C15;
+  --app-surface: #112234;
+  --app-surface-elevated: #162B42;
+  --app-surface-2: #1A324D;
+  --app-input-bg: #0C1A29;
+  --app-input-border: #2B4A6E;
+  --app-heading: #F1F5F9;
+  --app-text: #E2E8F0;
+  --app-muted: #9FB1C6;
+  --app-muted-2: #768DA8;
+
+  --app-primary: #3B82F6;
+  --app-primary-hover: #2563EB;
+  --app-primary-soft: rgba(59, 130, 246, 0.16);
+  --app-primary-border: rgba(59, 130, 246, 0.38);
+  --app-text-on-accent: #FFFFFF;
+
+  --app-gold: #F97316;
+  --app-turquoise: #22D3EE;
+  --app-accent-soft: rgba(34, 211, 238, 0.14);
+  --app-palette-1: #08121E;
+  --app-palette-2: #3B82F6;
+  --app-palette-3: #22D3EE;
+  --app-palette-4: #F97316;
+
+  --app-border: #213B58;
+  --app-border-strong: #32547B;
+  --app-hover: #19314A;
+
+  --app-success: #22C55E;
+  --app-success-soft: rgba(34, 197, 94, 0.14);
+  --app-success-border: rgba(52, 211, 153, 0.42);
+  --app-success-text: #86EFAC;
+
+  --app-warning: #F59E0B;
+  --app-warning-soft: rgba(245, 158, 11, 0.16);
+  --app-warning-border: rgba(251, 191, 36, 0.42);
+  --app-warning-text: #FDE68A;
+
+  --app-danger: #EF4444;
+  --app-danger-soft: rgba(239, 68, 68, 0.16);
+  --app-danger-border: rgba(248, 113, 113, 0.42);
+  --app-danger-text: #FCA5A5;
+
+  --card-done-bg: #0C2920;
+  --card-done-border: rgba(52, 211, 153, 0.48);
+  --app-card-shadow: 0 4px 14px rgba(0, 0, 0, 0.28);
+
+  --topbar-bg: #102238;
+  --topbar-text: #F8FAFC;
+  --topbar-muted: #94A3B8;
+  --topbar-border: rgba(56, 189, 248, 0.18);
+  --topbar-shadow: 0 6px 22px rgba(0, 0, 0, 0.45);
+  --topbar-btn-bg: #0EA5E9;
+  --topbar-btn-hover: #0284C7;
+  --topbar-btn-text: #FFFFFF;
+
+  --sidebar-bg: #0C1929;
+  --sidebar-text: #F1F5F9;
+  --sidebar-muted: #8BA2BD;
+  --sidebar-border: rgba(56, 189, 248, 0.14);
+  --sidebar-hover: rgba(56, 189, 248, 0.10);
+  --sidebar-active-bg: #0EA5E9;
+  --sidebar-active-text: #FFFFFF;
+  --sidebar-active-shadow: 0 4px 20px rgba(14, 165, 233, 0.45);
+  --sidebar-btn-bg: rgba(255, 255, 255, 0.08);
+  --sidebar-btn-border: rgba(255, 255, 255, 0.14);
+  --sidebar-logout-bg: rgba(239, 68, 68, 0.16);
+  --sidebar-logout-text: #FCA5A5;
+  --sidebar-logout-border: rgba(248, 113, 113, 0.36);
+  --sidebar-lang-color: #F1F5F9;
+  --sidebar-theme-color: #FB923C;
+  --sidebar-account-color: #38BDF8;
+
+  --sheet-backdrop: rgba(0, 0, 0, 0.75);
+  --sheet-bg: #112234;
+  --sheet-header-bg: #0E1D2D;
+  --sheet-footer-bg: #0C1929;
+  --sheet-border: #213B58;
+
+  --toast-success-bg: #15803D;
+  --toast-success-border: rgba(34, 197, 94, 0.65);
+  --toast-error-bg: #B91C1C;
+  --toast-error-border: rgba(239, 68, 68, 0.65);
+
+  --primary-glow: 0 6px 22px rgba(56, 189, 248, 0.36);
+  --scroll-track: rgba(255, 255, 255, 0.04);
+  --scroll-thumb: rgba(123, 180, 245, 0.30);
+  --scroll-thumb-hover: rgba(123, 180, 245, 0.55);
+}
+
+/* =========================================================
+   THEME 3: ملكي فرعوني (Pharaonic Royal — Active Default)
+   Ivory #F7EED7 · Turquoise #0D9488 · Royal Gold #D9A441 · Malachite #08734A
+   ========================================================= */
+[data-theme="pharaonic"] {
+  color-scheme: light;
+  --app-ivory: #F7EED7;
+  --app-bg: #EFE2C1;
+  --app-shell-bg: #E4CF9F;
+  --app-surface: #FFFDF5;
+  --app-surface-elevated: #FFFDF9;
+  --app-surface-2: #F4E9CE;
+  --app-input-bg: #FFFBF0;
+  --app-input-border: rgba(13, 148, 136, 0.36);
+  --app-heading: #062F4A;
+  --app-text: #0C3147;
+  --app-muted: #506170;
+  --app-muted-2: #6E7B85;
+  --app-text-on-accent: #FAF2DF;
+
+  --app-primary: #0B7A72;
+  --app-primary-hover: #062F4A;
+  --app-primary-soft: rgba(13, 148, 136, 0.12);
+  --app-primary-border: rgba(13, 148, 136, 0.36);
+
+  --app-navy-deep: #03263B;
+  --app-gold: #D9A441;
+  --app-turquoise: #0D9488;
+  --app-accent-soft: rgba(217, 164, 65, 0.14);
+
+  --app-palette-1: #F7EED7;
+  --app-palette-2: #0D9488;
+  --app-palette-3: #D9A441;
+  --app-palette-4: #08734A;
+
+  --app-border: rgba(217, 164, 65, 0.36);
+  --app-border-strong: rgba(13, 148, 136, 0.45);
+  --app-hover: #F5E9CE;
+
+  --app-success: #08734A;
+  --app-success-soft: rgba(8, 115, 74, 0.11);
+  --app-success-border: rgba(8, 115, 74, 0.44);
+  --app-success-text: #064E32;
+
+  --app-warning: #B47A18;
+  --app-warning-soft: rgba(217, 164, 65, 0.16);
+  --app-warning-border: rgba(217, 164, 65, 0.50);
+  --app-warning-text: #713F12;
+
+  --app-danger: #B71919;
+  --app-danger-soft: rgba(183, 25, 25, 0.10);
+  --app-danger-border: rgba(183, 25, 25, 0.38);
+  --app-danger-text: #7F1D1D;
+
+  --card-done-bg: #E7F4E2;
+  --card-done-border: rgba(8, 115, 74, 0.54);
+  --app-card-shadow: inset 0 1px 0 rgba(255, 253, 245, 0.96), 0 3px 12px -3px rgba(6, 47, 74, 0.09);
+
+  --topbar-bg: #03263B;
+  --topbar-text: #FAF2DF;
+  --topbar-muted: rgba(247, 238, 215, 0.82);
+  --topbar-border: rgba(217, 164, 65, 0.48);
+  --topbar-shadow: 0 6px 22px rgba(3, 38, 59, 0.24);
+  --topbar-btn-bg: #D9A441;
+  --topbar-btn-hover: #C28D2C;
+  --topbar-btn-text: #03263B;
+
+  --sidebar-bg: #EFE1C0;
+  --sidebar-text: #062F4A;
+  --sidebar-muted: #4A5B6B;
+  --sidebar-border: rgba(217, 164, 65, 0.42);
+  --sidebar-hover: rgba(13, 148, 136, 0.11);
+  --sidebar-active-bg: #0B7A72;
+  --sidebar-active-text: #FAF2DF;
+  --sidebar-active-shadow: 0 4px 18px rgba(13, 148, 136, 0.36);
+  --sidebar-btn-bg: #FAF2DF;
+  --sidebar-btn-border: rgba(217, 164, 65, 0.45);
+  --sidebar-logout-bg: rgba(183, 25, 25, 0.10);
+  --sidebar-logout-text: #991B1B;
+  --sidebar-logout-border: rgba(183, 25, 25, 0.35);
+  --sidebar-lang-color: #2B1708;
+  --sidebar-theme-color: #8A4A0B;
+  --sidebar-account-color: #0B7A72;
+
+  --sheet-backdrop: rgba(3, 38, 59, 0.58);
+  --sheet-bg: #FFFDF5;
+  --sheet-header-bg: #F5E8C8;
+  --sheet-footer-bg: #EFE0BC;
+  --sheet-border: rgba(182, 134, 48, 0.44);
+
+  --toast-success-bg: #08734A;
+  --toast-success-border: rgba(217, 164, 65, 0.65);
+  --toast-error-bg: #B71919;
+  --toast-error-border: rgba(217, 164, 65, 0.55);
+
+  --primary-glow: 0 6px 22px rgba(11, 114, 133, 0.34);
+  --scroll-track: rgba(6, 47, 74, 0.08);
+  --scroll-thumb: rgba(11, 114, 133, 0.38);
+  --scroll-thumb-hover: rgba(6, 47, 74, 0.65);
+}
+
+/* =========================================================
+   THEME 4: ملكي أوروبي (European Royal Dark)
+   ========================================================= */
+[data-theme="crest_dark"] {
+  color-scheme: dark;
+  --app-bg: #0D1B2A;
+  --app-shell-bg: #08121D;
+  --app-surface: #132235;
+  --app-surface-elevated: #1B263B;
+  --app-surface-2: #1E2E47;
+  --app-input-bg: #0E1B2B;
+  --app-input-border: rgba(212, 175, 55, 0.32);
+  --app-heading: #F5F1E6;
+  --app-text: #EFEAD9;
+  --app-muted: #A6B2C4;
+  --app-muted-2: #7E8DA3;
+
+  --app-primary: #D4AF37;
+  --app-primary-hover: #E0BE4F;
+  --app-primary-soft: rgba(212, 175, 55, 0.16);
+  --app-primary-border: rgba(212, 175, 55, 0.42);
+  --app-text-on-accent: #0D1B2A;
+
+  --app-gold: #D4AF37;
+  --app-turquoise: #2B4570;
+  --app-accent-soft: rgba(212, 175, 55, 0.14);
+  --app-palette-1: #0D1B2A;
+  --app-palette-2: #2B4570;
+  --app-palette-3: #D4AF37;
+  --app-palette-4: #F5F1E6;
+
+  --app-border: rgba(212, 175, 55, 0.24);
+  --app-border-strong: rgba(212, 175, 55, 0.56);
+  --app-hover: #1E2E47;
+
+  --app-success: #22A06B;
+  --app-success-soft: rgba(34, 160, 107, 0.16);
+  --app-success-border: rgba(52, 211, 153, 0.42);
+  --app-success-text: #6EE7B7;
+
+  --app-warning: #D4AF37;
+  --app-warning-soft: rgba(212, 175, 55, 0.16);
+  --app-warning-border: rgba(212, 175, 55, 0.44);
+  --app-warning-text: #FDE68A;
+
+  --app-danger: #DC4B4B;
+  --app-danger-soft: rgba(220, 75, 75, 0.16);
+  --app-danger-border: rgba(248, 113, 113, 0.42);
+  --app-danger-text: #FECACA;
+
+  --card-done-bg: #0E2B25;
+  --card-done-border: rgba(34, 160, 107, 0.52);
+  --app-card-shadow: 0 4px 16px rgba(0, 0, 0, 0.34);
+
+  --topbar-bg: #091420;
+  --topbar-text: #F5F1E6;
+  --topbar-muted: #A6B2C4;
+  --topbar-border: rgba(212, 175, 55, 0.28);
+  --topbar-shadow: 0 6px 24px rgba(0, 0, 0, 0.55);
+  --topbar-btn-bg: #D4AF37;
+  --topbar-btn-hover: #E0BE4F;
+  --topbar-btn-text: #0D1B2A;
+
+  --sidebar-bg: #111F31;
+  --sidebar-text: #F5F1E6;
+  --sidebar-muted: #98A5B8;
+  --sidebar-border: rgba(212, 175, 55, 0.24);
+  --sidebar-hover: rgba(212, 175, 55, 0.12);
+  --sidebar-active-bg: #D4AF37;
+  --sidebar-active-text: #0D1B2A;
+  --sidebar-active-shadow: 0 4px 20px rgba(212, 175, 55, 0.42);
+  --sidebar-btn-bg: rgba(212, 175, 55, 0.12);
+  --sidebar-btn-border: rgba(212, 175, 55, 0.30);
+  --sidebar-logout-bg: rgba(220, 75, 75, 0.16);
+  --sidebar-logout-text: #FECACA;
+  --sidebar-logout-border: rgba(248, 113, 113, 0.36);
+  --sidebar-lang-color: #F5F1E6;
+  --sidebar-theme-color: #D4AF37;
+  --sidebar-account-color: #7DD3FC;
+
+  --sheet-backdrop: rgba(4, 10, 18, 0.78);
+  --sheet-bg: #132235;
+  --sheet-header-bg: #0E1B2B;
+  --sheet-footer-bg: #111F31;
+  --sheet-border: rgba(212, 175, 55, 0.30);
+
+  --toast-success-bg: #158055;
+  --toast-success-border: rgba(212, 175, 55, 0.55);
+  --toast-error-bg: #B93232;
+  --toast-error-border: rgba(212, 175, 55, 0.45);
+
+  --primary-glow: 0 6px 24px rgba(212, 175, 55, 0.38);
+  --scroll-track: rgba(245, 241, 230, 0.05);
+  --scroll-thumb: rgba(212, 175, 55, 0.35);
+  --scroll-thumb-hover: rgba(212, 175, 55, 0.65);
+}
+
+/* =========================================================
+   THEME 5: عاجي ملكي (Ivory Royal)
+   ========================================================= */
+[data-theme="crest_cream"] {
+  color-scheme: light;
+  --app-bg: #F5F1E6;
+  --app-shell-bg: #E8E0CE;
+  --app-surface: #FFFDF8;
+  --app-surface-elevated: #FFFFFF;
+  --app-surface-2: #EDE5D4;
+  --app-input-bg: #FFFDF8;
+  --app-input-border: rgba(27, 38, 59, 0.24);
+  --app-heading: #0D1B2A;
+  --app-text: #1B263B;
+  --app-muted: #586270;
+  --app-muted-2: #76808E;
+
+  --app-primary: #1B263B;
+  --app-primary-hover: #0D1B2A;
+  --app-primary-soft: rgba(27, 38, 59, 0.09);
+  --app-primary-border: rgba(27, 38, 59, 0.28);
+  --app-text-on-accent: #F5F1E6;
+
+  --app-gold: #B88B20;
+  --app-turquoise: #0D7A72;
+  --app-accent-soft: rgba(184, 139, 32, 0.13);
+  --app-palette-1: #F5F1E6;
+  --app-palette-2: #0D1B2A;
+  --app-palette-3: #B88B20;
+  --app-palette-4: #0D7A72;
+
+  --app-border: rgba(27, 38, 59, 0.15);
+  --app-border-strong: rgba(184, 139, 32, 0.60);
+  --app-hover: #F0E9DA;
+
+  --app-success: #1F8B55;
+  --app-success-soft: rgba(31, 139, 85, 0.10);
+  --app-success-border: rgba(31, 139, 85, 0.42);
+  --app-success-text: #0F5132;
+
+  --app-warning: #9A6B12;
+  --app-warning-soft: rgba(184, 139, 32, 0.13);
+  --app-warning-border: rgba(184, 139, 32, 0.45);
+  --app-warning-text: #6E4A08;
+
+  --app-danger: #B5302F;
+  --app-danger-soft: rgba(181, 48, 47, 0.10);
+  --app-danger-border: rgba(181, 48, 47, 0.36);
+  --app-danger-text: #7A1A1A;
+
+  --card-done-bg: #EAF4E4;
+  --card-done-border: rgba(31, 139, 85, 0.50);
+  --app-card-shadow: 0 2px 10px -2px rgba(13, 27, 42, 0.06);
+
+  --topbar-bg: #0D1B2A;
+  --topbar-text: #F5F1E6;
+  --topbar-muted: rgba(245, 241, 230, 0.78);
+  --topbar-border: rgba(212, 175, 55, 0.35);
+  --topbar-shadow: 0 6px 20px rgba(13, 27, 42, 0.20);
+  --topbar-btn-bg: #C49A2C;
+  --topbar-btn-hover: #B08720;
+  --topbar-btn-text: #0D1B2A;
+
+  --sidebar-bg: #EFE7D6;
+  --sidebar-text: #0D1B2A;
+  --sidebar-muted: #5C6573;
+  --sidebar-border: rgba(27, 38, 59, 0.14);
+  --sidebar-hover: rgba(27, 38, 59, 0.06);
+  --sidebar-active-bg: #1B263B;
+  --sidebar-active-text: #F5F1E6;
+  --sidebar-active-shadow: 0 4px 16px rgba(13, 27, 42, 0.24);
+  --sidebar-btn-bg: #FFFFFF;
+  --sidebar-btn-border: rgba(27, 38, 59, 0.18);
+  --sidebar-logout-bg: rgba(181, 48, 47, 0.08);
+  --sidebar-logout-text: #B5302F;
+  --sidebar-logout-border: rgba(181, 48, 47, 0.30);
+  --sidebar-lang-color: #1A120B;
+  --sidebar-theme-color: #7C4410;
+  --sidebar-account-color: #0D5C63;
+
+  --sheet-backdrop: rgba(13, 27, 42, 0.58);
+  --sheet-bg: #FFFDF8;
+  --sheet-header-bg: #F3ECE0;
+  --sheet-footer-bg: #EDE5D4;
+  --sheet-border: rgba(27, 38, 59, 0.16);
+
+  --toast-success-bg: #1F8B55;
+  --toast-success-border: rgba(212, 175, 55, 0.55);
+  --toast-error-bg: #B5302F;
+  --toast-error-border: rgba(212, 175, 55, 0.45);
+
+  --primary-glow: 0 6px 20px rgba(13, 27, 42, 0.26);
+  --scroll-track: rgba(13, 27, 42, 0.06);
+  --scroll-thumb: rgba(27, 38, 59, 0.28);
+  --scroll-thumb-hover: rgba(13, 27, 42, 0.55);
+}
+
+/* =========================================================
+   THEME 6: زمردي ليلي (Night Emerald)
+   ========================================================= */
+[data-theme="nile_emerald"] {
+  color-scheme: dark;
+  --app-bg: #071916;
+  --app-shell-bg: #04100E;
+  --app-surface: #0D2621;
+  --app-surface-elevated: #12332C;
+  --app-surface-2: #153A32;
+  --app-input-bg: #091E1A;
+  --app-input-border: rgba(45, 212, 191, 0.28);
+  --app-heading: #ECFDF5;
+  --app-text: #D9F5EA;
+  --app-muted: #8EB8AA;
+  --app-muted-2: #669486;
+
+  --app-primary: #10B981;
+  --app-primary-hover: #059669;
+  --app-primary-soft: rgba(16, 185, 129, 0.16);
+  --app-primary-border: rgba(16, 185, 129, 0.42);
+  --app-text-on-accent: #04100E;
+
+  --app-gold: #E5B94C;
+  --app-turquoise: #2DD4BF;
+  --app-accent-soft: rgba(45, 212, 191, 0.14);
+  --app-palette-1: #071916;
+  --app-palette-2: #10B981;
+  --app-palette-3: #2DD4BF;
+  --app-palette-4: #E5B94C;
+
+  --app-border: rgba(16, 185, 129, 0.22);
+  --app-border-strong: rgba(229, 185, 76, 0.52);
+  --app-hover: #153A32;
+
+  --app-success: #10B981;
+  --app-success-soft: rgba(16, 185, 129, 0.16);
+  --app-success-border: rgba(52, 211, 153, 0.44);
+  --app-success-text: #6EE7B7;
+
+  --app-warning: #E5B94C;
+  --app-warning-soft: rgba(229, 185, 76, 0.16);
+  --app-warning-border: rgba(229, 185, 76, 0.44);
+  --app-warning-text: #FDE68A;
+
+  --app-danger: #EF4444;
+  --app-danger-soft: rgba(239, 68, 68, 0.16);
+  --app-danger-border: rgba(248, 113, 113, 0.42);
+  --app-danger-text: #FECACA;
+
+  --card-done-bg: #0F342A;
+  --card-done-border: rgba(16, 185, 129, 0.58);
+  --app-card-shadow: 0 4px 16px rgba(0, 0, 0, 0.34);
+
+  --topbar-bg: #041411;
+  --topbar-text: #ECFDF5;
+  --topbar-muted: #8EB8AA;
+  --topbar-border: rgba(45, 212, 191, 0.26);
+  --topbar-shadow: 0 6px 24px rgba(0, 0, 0, 0.52);
+  --topbar-btn-bg: #10B981;
+  --topbar-btn-hover: #059669;
+  --topbar-btn-text: #04100E;
+
+  --sidebar-bg: #0A231E;
+  --sidebar-text: #ECFDF5;
+  --sidebar-muted: #8EB8AA;
+  --sidebar-border: rgba(16, 185, 129, 0.24);
+  --sidebar-hover: rgba(16, 185, 129, 0.14);
+  --sidebar-active-bg: #10B981;
+  --sidebar-active-text: #04100E;
+  --sidebar-active-shadow: 0 4px 20px rgba(16, 185, 129, 0.45);
+  --sidebar-btn-bg: rgba(16, 185, 129, 0.12);
+  --sidebar-btn-border: rgba(16, 185, 129, 0.28);
+  --sidebar-logout-bg: rgba(239, 68, 68, 0.18);
+  --sidebar-logout-text: #FECACA;
+  --sidebar-logout-border: rgba(248, 113, 113, 0.36);
+  --sidebar-lang-color: #ECFDF5;
+  --sidebar-theme-color: #E5B94C;
+  --sidebar-account-color: #2DD4BF;
+
+  --sheet-backdrop: rgba(2, 12, 10, 0.78);
+  --sheet-bg: #0D2621;
+  --sheet-header-bg: #091D19;
+  --sheet-footer-bg: #0A211D;
+  --sheet-border: rgba(16, 185, 129, 0.28);
+
+  --toast-success-bg: #059669;
+  --toast-success-border: rgba(229, 185, 76, 0.55);
+  --toast-error-bg: #DC2626;
+  --toast-error-border: rgba(229, 185, 76, 0.45);
+
+  --primary-glow: 0 6px 22px rgba(16, 185, 129, 0.34);
+  --scroll-track: rgba(236, 253, 245, 0.05);
+  --scroll-thumb: rgba(16, 185, 129, 0.32);
+  --scroll-thumb-hover: rgba(16, 185, 129, 0.58);
+}
+
+@layer base {
+  html,
+  body,
+  #root {
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    padding: 0;
+    overflow: hidden;
+    background-color: var(--app-bg);
+    color: var(--app-text);
+    font-family: var(--font-sans);
+    transition: background-color 0.22s ease, color 0.22s ease;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  @media (max-width: 639px) {
+    input:not([type="range"]),
+    select,
+    textarea {
+      font-size: 16px;
+    }
+  }
+  @media (min-width: 640px) {
+    input:not([type="range"]),
+    select,
+    textarea {
+      font-size: 14px;
+    }
+  }
+}
+
+.tabular-nums {
+  font-family: "IBM Plex Sans Arabic", "Cairo", sans-serif;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Signature 4-Color Ribbon from Design System Spec */
+.app-palette-ribbon {
+  height: 2.5px;
+  width: 100%;
+  flex-shrink: 0;
+  background-image: linear-gradient(
+    90deg,
+    var(--app-palette-1) 0%,
+    var(--app-palette-1) 25%,
+    var(--app-palette-2) 25%,
+    var(--app-palette-2) 50%,
+    var(--app-palette-3) 50%,
+    var(--app-palette-3) 75%,
+    var(--app-palette-4) 75%,
+    var(--app-palette-4) 100%
+  );
+  opacity: 0.96;
+}
+
+/* Pharaonic ivory card sheen */
+[data-theme="pharaonic"] .app-card {
+  background-image: linear-gradient(
+    180deg,
+    rgba(255, 253, 245, 0.96) 0%,
+    rgba(247, 238, 215, 0.48) 100%
+  );
+}
+
+.app-card {
+  background-color: var(--app-surface);
+  border: 1px solid var(--app-border);
+  box-shadow: var(--app-card-shadow);
+}
+
+/* Motion primitives */
+@keyframes sheetEnter {
+  from {
+    opacity: 0;
+    transform: translateY(18px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+@keyframes fadeEnter {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+.sheet-enter {
+  animation: sheetEnter 0.22s cubic-bezier(0.16, 1, 0.3, 1);
+}
+.fade-enter {
+  animation: fadeEnter 0.18s ease-out;
+}
+
+/* Dynamic themed range sliders */
+input[type="range"].neuro-slider {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  height: 5px;
+  border-radius: 9999px;
+  background: var(--app-border-strong);
+  outline: none;
+  cursor: pointer;
+}
+
+input[type="range"].neuro-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 15px;
+  height: 15px;
+  border-radius: 9999px;
+  background: var(--app-primary);
+  border: 2px solid var(--app-surface);
+  box-shadow: 0 0 0 1px var(--app-primary-border);
+  transition: transform 140ms cubic-bezier(0.16, 1, 0.3, 1), background-color 140ms ease;
+}
+
+input[type="range"].neuro-slider::-webkit-slider-thumb:hover {
+  transform: scale(1.16);
+  background: var(--app-gold);
+}
+
+input[type="range"].neuro-slider::-moz-range-thumb {
+  width: 15px;
+  height: 15px;
+  border-radius: 9999px;
+  background: var(--app-primary);
+  border: 2px solid var(--app-surface);
+  box-shadow: 0 0 0 1px var(--app-primary-border);
+  cursor: pointer;
+}
+
+input[type="range"].neuro-slider-amber::-webkit-slider-thumb {
+  background: var(--app-gold);
+  box-shadow: 0 0 0 1px var(--app-warning-border);
+}
+
+input[type="range"].neuro-slider-emerald::-webkit-slider-thumb {
+  background: var(--app-success);
+  box-shadow: 0 0 0 1px var(--app-success-border);
+}
+
+input[type="range"].neuro-slider-violet::-webkit-slider-thumb {
+  background: var(--app-turquoise);
+  box-shadow: 0 0 0 1px var(--app-primary-border);
+}
+
+/* Focus visibility */
+button:focus-visible,
+input:focus-visible,
+select:focus-visible {
+  outline: 2px solid var(--app-gold);
+  outline-offset: 2px;
+}
+
+/* Dynamic themed scrollbar (6px x 6px rounded pill per Design System Spec) */
+.neuro-scroll::-webkit-scrollbar,
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+.neuro-scroll::-webkit-scrollbar-track,
+::-webkit-scrollbar-track {
+  background: var(--scroll-track);
+}
+.neuro-scroll::-webkit-scrollbar-thumb,
+::-webkit-scrollbar-thumb {
+  background: var(--scroll-thumb);
+  border-radius: 9999px;
+}
+.neuro-scroll::-webkit-scrollbar-thumb:hover,
+::-webkit-scrollbar-thumb:hover {
+  background: var(--scroll-thumb-hover);
+}
