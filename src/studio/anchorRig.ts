@@ -95,6 +95,7 @@ export interface StudioAnchorController {
       presenterDrivenMotion?: boolean;
       performanceState?: PerformanceStateId;
       audioAmpBoost?: number;
+      allowHeldProps?: boolean;
     },
   ) => void;
   dispose: () => void;
@@ -258,6 +259,8 @@ export async function createStudioAnchor(
     isSpeaking: false,
     moodMode: 'listening',
     performanceState: currentPerfState,
+    allowPaperProp: false,
+    allowPenProp: false,
   });
   let lastIsSpeaking = false;
   const smoothShift = { x: 0, z: 0, yaw: 0 };
@@ -427,6 +430,8 @@ export async function createStudioAnchor(
       const perfState = opts.performanceState ?? currentPerfState;
       const perfMeta = getPerformanceStateMeta(perfState);
 
+      const allowProps = opts.allowHeldProps !== false;
+
       // Drive anti-repetition gesture machine linked to DNA & active performance state
       if (opts.isSpeaking !== lastIsSpeaking) {
         lastIsSpeaking = opts.isSpeaking;
@@ -441,15 +446,20 @@ export async function createStudioAnchor(
               ? 'thinking'
               : 'listening',
           performanceState: perfState,
+          allowPaperProp: allowProps,
+          allowPenProp: allowProps,
         });
       } else if (opts.isSpeaking) {
         activeGesture.elapsedSec += dt;
-        if (activeGesture.elapsedSec >= activeGesture.durationSec) {
+        const propConflict = !allowProps && (activeGesture.def.paperLift > 0 || activeGesture.def.penWrite > 0);
+        if (activeGesture.elapsedSec >= activeGesture.durationSec || propConflict) {
           activeGesture = behaviorEngine.pickNext({
             elapsedSec,
             isSpeaking: true,
             moodMode: perfState === 'emphasis' || perfState === 'surprise' ? 'energetic' : 'speaking',
             performanceState: perfState,
+            allowPaperProp: allowProps,
+            allowPenProp: allowProps,
           });
         }
       }
@@ -519,10 +529,14 @@ export async function createStudioAnchor(
       smoothArm.headPitch += ((opts.isSpeaking ? gDef.headPitch * env : 0) - smoothArm.headPitch) * armBlend;
       smoothArm.headRoll += ((opts.isSpeaking ? gDef.headRoll * env : 0) - smoothArm.headRoll) * armBlend;
 
-      const targetPaper = opts.isSpeaking && gDef.paperLift > 0 ? gDef.paperLift * gestureEnvelope(gProgress) : 0;
-      const targetPen = opts.isSpeaking && gDef.penWrite > 0 ? gDef.penWrite * gestureEnvelope(gProgress) : 0;
-      smoothArm.paperWeight += (targetPaper - smoothArm.paperWeight) * Math.min(1, dt * 8.0);
-      smoothArm.penWeight += (targetPen - smoothArm.penWeight) * Math.min(1, dt * 8.0);
+      const targetPaper = allowProps && opts.isSpeaking && gDef.paperLift > 0 ? gDef.paperLift * gestureEnvelope(gProgress) : 0;
+      const targetPen = allowProps && opts.isSpeaking && gDef.penWrite > 0 ? gDef.penWrite * gestureEnvelope(gProgress) : 0;
+      smoothArm.paperWeight = allowProps
+        ? smoothArm.paperWeight + (targetPaper - smoothArm.paperWeight) * Math.min(1, dt * 8.0)
+        : 0;
+      smoothArm.penWeight = allowProps
+        ? smoothArm.penWeight + (targetPen - smoothArm.penWeight) * Math.min(1, dt * 8.0)
+        : 0;
 
       let headYaw = smoothArm.headYaw;
       let headPitch = smoothArm.headPitch;

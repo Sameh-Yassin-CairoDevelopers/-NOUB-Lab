@@ -389,6 +389,7 @@ export function saveAudioClipsMeta(clips: MultiTrackAudioClip[]): void {
 // =============================================================================
 export class AudioStudioRuntime {
   private ctx: AudioContext | null = null;
+  private externalDestNode: AudioNode | null = null;
   private recordDest: MediaStreamAudioDestinationNode | null = null;
   private activeSourceNodes = new Map<string, { stop: () => void; gainNode: GainNode; baseGain: number; role: AudioTrackRole }>();
   private micRecorder: MediaRecorder | null = null;
@@ -396,13 +397,22 @@ export class AudioStudioRuntime {
   private micChunks: Blob[] = [];
   private micStartedAt = 0;
 
+  /** Unifies AudioStudio output with BroadcastAudioEngine so music beds, ducking & stings mix directly into MediaRecorder WebM */
+  public connectExternalMixer(ctx: AudioContext, destNode: AudioNode): void {
+    this.ctx = ctx;
+    this.externalDestNode = destNode;
+    if (ctx.state === 'suspended') {
+      void ctx.resume().catch(() => {});
+    }
+  }
+
   private ensureContext(): AudioContext {
     if (!this.ctx) {
       const Ctor = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
       this.ctx = new Ctor();
     }
     if (this.ctx.state === 'suspended') {
-      void this.ctx.resume();
+      void this.ctx.resume().catch(() => {});
     }
     return this.ctx;
   }
@@ -480,7 +490,11 @@ export class AudioStudioRuntime {
     const now = ctx.currentTime;
     const masterGain = ctx.createGain();
     masterGain.gain.setValueAtTime(Math.max(0, Math.min(1.5, gain)), now);
-    masterGain.connect(ctx.destination);
+    if (this.externalDestNode) {
+      masterGain.connect(this.externalDestNode);
+    } else {
+      masterGain.connect(ctx.destination);
+    }
     if (this.recordDest) masterGain.connect(this.recordDest);
 
     const stoppers: Array<() => void> = [];
@@ -676,7 +690,11 @@ export class AudioStudioRuntime {
     }
 
     chain.connect(gainNode);
-    gainNode.connect(ctx.destination);
+    if (this.externalDestNode) {
+      gainNode.connect(this.externalDestNode);
+    } else {
+      gainNode.connect(ctx.destination);
+    }
     if (this.recordDest) gainNode.connect(this.recordDest);
 
     const instanceId = `clip_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;

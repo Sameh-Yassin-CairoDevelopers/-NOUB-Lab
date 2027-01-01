@@ -84,28 +84,33 @@ export const STUDIO_CONCEPT_PREVIEWS: StudioConceptPreviewMeta[] = [
 export function getStudioAnchorPlacements(setId: ActiveStudioSetId): {
   A: AnchorSeatPlacement;
   B: AnchorSeatPlacement;
+  C: AnchorSeatPlacement;
 } {
   if (setId === 'daylight_loft') {
     return {
       A: { position: [-0.34, 0, -0.05], rotationY: 0.30 },
       B: { position: [0.76, 0, 0.14], rotationY: -0.44 },
+      C: { position: [1.56, 0, 0.28], rotationY: -0.52 },
     };
   }
   if (setId === 'brand_demo_stage') {
     return {
       A: { position: [-0.06, 0, -0.04], rotationY: 0.18 },
       B: { position: [0.84, 0, 0.10], rotationY: -0.32 },
+      C: { position: [1.58, 0, 0.24], rotationY: -0.44 },
     };
   }
   if (setId === 'extended_stage') {
     return {
       A: { position: [-0.68, 0, -0.08], rotationY: 0.18 },
       B: { position: [0.68, 0, -0.08], rotationY: -0.18 },
+      C: { position: [1.62, 0, 0.20], rotationY: -0.42 },
     };
   }
   return {
     A: { position: [-0.62, 0, -0.02], rotationY: 0.14 },
     B: { position: [0.62, 0, -0.02], rotationY: -0.14 },
+    C: { position: [1.56, 0, 0.24], rotationY: -0.38 },
   };
 }
 
@@ -882,16 +887,40 @@ export function getCameraShotForSet(
   setId: ActiveStudioSetId,
 ): CameraShotPreset {
   const base = getCameraShot(id);
-  if (setId !== 'daylight_loft' && setId !== 'brand_demo_stage' && setId !== 'extended_stage') {
-    return base;
-  }
-
   const seats = getStudioAnchorPlacements(setId);
   const ax = seats.A.position[0];
   const az = seats.A.position[2];
   const bx = seats.B.position[0];
   const bz = seats.B.position[2];
+  const cx = seats.C.position[0];
+  const cz = seats.C.position[2];
   const midX = (ax + bx) * 0.5;
+
+  // Panel / 3rd Host medium framing works cleanly across all studio layouts (avoiding extreme close-up!)
+  if (id === 'hostC') {
+    return {
+      id: 'hostC',
+      labelAr: 'المقدم الثالث',
+      labelEn: 'Panelist C Medium',
+      position: [cx - 0.44, 1.32, cz + 1.48],
+      target: [cx, 1.15, cz + 0.04],
+      fov: 31,
+    };
+  }
+  if (id === 'panelWide') {
+    return {
+      id: 'panelWide',
+      labelAr: 'لقطة المائدة الثلاثية',
+      labelEn: '3-Host Panel Wide',
+      position: [0.24, 1.44, 3.42],
+      target: [0.32, 0.98, 0.08],
+      fov: 40,
+    };
+  }
+
+  if (setId !== 'daylight_loft' && setId !== 'brand_demo_stage' && setId !== 'extended_stage') {
+    return base;
+  }
 
   if (setId === 'extended_stage') {
     switch (id) {

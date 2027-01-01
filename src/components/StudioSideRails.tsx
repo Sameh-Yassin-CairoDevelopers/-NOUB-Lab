@@ -149,6 +149,11 @@ import { StudioDocsDrawer } from './StudioDocsDrawer';
 import { ProjectsDrawer } from './ProjectsDrawer';
 import { ProductionEngineDrawer } from './ProductionEngineDrawer';
 import { AdminDrawer, CreditsDrawer } from './CreditsAdminDrawer';
+import {
+  DemoProductionsDrawer,
+  type DemoRenderQueueState,
+} from './DemoProductionsDrawer';
+import type { DemoProductionSpec, StoredDemoVideoMeta } from '../studio/demoProductions';
 import type { AudioMuxBenchmarkResult } from './BroadcastViewport';
 import { broadcastAudio } from '../studio/audioEngine';
 
@@ -388,6 +393,15 @@ export interface StudioSideRailsProps {
   spatialPlaceMode?: boolean;
   spatialPlaceTargetId?: string | null;
   onToggleSpatialPlace?: (itemId: string | null) => void;
+  // Three Ready Demo Productions + Persistent Video Vault
+  activeDemoId?: string | null;
+  demoVaultMeta?: Record<string, StoredDemoVideoMeta>;
+  demoRenderQueue?: DemoRenderQueueState;
+  onWatchDemoLive?: (demo: DemoProductionSpec) => void;
+  onRenderDemoToVault?: (demo: DemoProductionSpec) => void;
+  onRenderAllDemosSequentially?: () => void;
+  onCancelDemoQueue?: () => void;
+  onDeleteDemoFromVault?: (demoId: string) => void;
 }
 
 function formatTimer(sec: number): string {
@@ -640,6 +654,14 @@ export const StudioSideRails: React.FC<StudioSideRailsProps> = (props) => {
         <RailButton
           side="right"
           accentHex={show.accentHex}
+          active={activeDrawer === 'demos'}
+          label={isAr ? 'الأعمال التجريبية (3 فيديوهات)' : 'Demo Productions (3 Videos)'}
+          icon={<Clapperboard className="w-5 h-5" />}
+          onClick={() => onToggleDrawer('demos')}
+        />
+        <RailButton
+          side="right"
+          accentHex={show.accentHex}
           active={activeDrawer === 'projects'}
           label={isAr ? 'المشاريع والحلقات' : 'Projects & Episodes'}
           icon={<FolderKanban className="w-5 h-5" />}
@@ -820,6 +842,7 @@ export const StudioSideRails: React.FC<StudioSideRailsProps> = (props) => {
                 style={{ backgroundColor: show.accentHex }}
               />
               <h2 className="text-sm font-extrabold text-white truncate">
+                {activeDrawer === 'demos' && (isAr ? 'الأعمال التجريبية — 3 فيديوهات' : 'Demo Productions — 3 Ready Videos')}
                 {activeDrawer === 'projects' && (isAr ? 'المشاريع والبرامج والحلقات' : 'Projects, Programs & Episodes')}
                 {activeDrawer === 'production' && (isAr ? 'محرك الإنتاج والإخراج' : 'Production & Direction Engine')}
                 {activeDrawer === 'identity' && (isAr ? 'هوية البرنامج و DNA الشخصية' : 'Program Identity & Character DNA')}
@@ -2947,6 +2970,33 @@ export const StudioSideRails: React.FC<StudioSideRailsProps> = (props) => {
                   />
                 </div>
               </div>
+            )}
+
+            {/* ================= TAB: THREE READY DEMO PRODUCTIONS ================= */}
+            {activeDrawer === 'demos' && (
+              <DemoProductionsDrawer
+                lang={lang}
+                accentHex={show.accentHex}
+                activeDemoId={props.activeDemoId ?? null}
+                isPlaying={isPlaying}
+                isRecording={isRecording}
+                recordingSec={recordingSec}
+                vaultMeta={props.demoVaultMeta ?? {}}
+                renderQueue={
+                  props.demoRenderQueue ?? {
+                    active: false,
+                    currentDemoId: null,
+                    completedIds: [],
+                    totalCount: 3,
+                    elapsedSec: 0,
+                  }
+                }
+                onWatchLive={(demo) => props.onWatchDemoLive?.(demo)}
+                onRenderAndSaveWebm={(demo) => props.onRenderDemoToVault?.(demo)}
+                onRenderAllSequentially={() => props.onRenderAllDemosSequentially?.()}
+                onCancelQueue={() => props.onCancelDemoQueue?.()}
+                onDeleteSavedVideo={(id) => props.onDeleteDemoFromVault?.(id)}
+              />
             )}
 
             {/* ================= TAB: PROJECTS / PROGRAMS / EPISODES ================= */}

@@ -34,9 +34,11 @@ export interface AnchorSeatPlacement {
 
 export type CameraShotId =
   | 'wide'
+  | 'panelWide'
   | 'twoShotTight'
   | 'hostA'
   | 'hostB'
+  | 'hostC'
   | 'otsA'
   | 'otsB'
   | 'hero'
@@ -53,7 +55,7 @@ export type CameraMotionId =
 export type AnchorGender = 'male' | 'female';
 export type AnchorSlot = 'A' | 'B';
 
-export type BreakBumperType = 'none' | 'channel_ident' | 'ad_4b' | 'ad_lambada';
+export type BreakBumperType = 'none' | 'channel_ident' | 'show_outro' | 'ad_4b' | 'ad_lambada';
 
 export interface BreakBumperPreset {
   id: BreakBumperType;
@@ -107,6 +109,8 @@ export interface CustomCameraPreset {
 export interface DialogueBeat {
   id: string;
   speaker: AnchorSlot;
+  /** Optional 3rd panel presenter slot override ('C') for 3-anchor programs */
+  guestSlot?: 'C';
   text: string;
   cameraShot: CameraShotId | 'keep';
   cameraMotion: CameraMotionId;
@@ -231,6 +235,7 @@ export interface CameraMotionPreset {
 
 export type ActiveDrawerId =
   | null
+  | 'demos'
   | 'projects'
   | 'production'
   | 'identity'
@@ -458,11 +463,19 @@ export interface StudioSnapshotItem {
 // Phase 4: Production Engine, Timed Graphics, Audio Tracks, Multi-User & Credits
 // =============================================================================
 
+export interface GraphicCueChartBar {
+  label: string;
+  valuePct: number;
+  colorHex?: string;
+}
+
 export interface GraphicCue {
   id: string;
   title: string;
   subtitle?: string;
   badgeText?: string;
+  bullets?: string[];
+  chartBars?: GraphicCueChartBar[];
   startSec: number;
   durationSec: number;
   position: 'top_start' | 'top_end' | 'bottom_start' | 'center_card';

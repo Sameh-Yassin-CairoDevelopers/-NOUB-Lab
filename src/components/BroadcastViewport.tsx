@@ -50,13 +50,25 @@ export interface AudioMuxBenchmarkResult {
   durationSec: number;
 }
 
+export interface StartRecordingOptions {
+  demoId?: string;
+  filenamePrefix?: string;
+  suppressAutoDownload?: boolean;
+  onRecordedBlob?: (blob: Blob, mimeType: string, durationSec: number) => void;
+}
+
 export interface BroadcastViewportHandle {
-  startRecording: (withMicAudio?: boolean) => Promise<boolean>;
+  startRecording: (withMicAudio?: boolean, options?: StartRecordingOptions) => Promise<boolean>;
   stopRecording: () => void;
   resetCamera: () => void;
   getCurrentCameraPose: () => CustomCameraPose | null;
   captureSnapshot: (options?: { includeHud?: boolean }) => string | null;
   runAudioMuxBenchmark: () => Promise<AudioMuxBenchmarkResult | null>;
+}
+
+export interface DialogueCaptionState {
+  speakerName: string;
+  text: string;
 }
 
 export interface BroadcastViewportProps {
@@ -72,7 +84,10 @@ export interface BroadcastViewportProps {
   reelsSafeGuide: boolean;
   slotA: AnchorSlotConfig;
   slotB: AnchorSlotConfig;
+  slotC?: AnchorSlotConfig | null;
   activeSpeaker: AnchorSlot | null;
+  activeSpeakerSlot?: 'A' | 'B' | 'C' | null;
+  allowHeldProps?: boolean;
   speechProgress01: number;
   activeTimeline: VisemeKeyframe[] | null;
   cameraShot: CameraShotId;
@@ -80,6 +95,8 @@ export interface BroadcastViewportProps {
   cameraCutTick: number;
   customCameraPose?: CustomCameraPose | null;
   activeGraphicCue?: GraphicCue | null;
+  dialogueCaption?: DialogueCaptionState | null;
+  customOutroTitle?: string | null;
   exportQuality?: ExportQuality;
   overlay: BroadcastOverlayState;
   activeBreak: { type: BreakBumperType; progress01: number } | null;
@@ -136,42 +153,138 @@ function drawGraphicCueOnCanvas(
   cue: GraphicCue | null | undefined,
   accentHex: string,
   lang: LangId,
+  elapsedSec = 0,
 ) {
   if (!cue) return;
-  const cw = Math.min(430, w * 0.36);
-  const ch = cue.subtitle ? 76 : 56;
+  const hasBullets = Boolean(cue.bullets && cue.bullets.length > 0);
+  const hasBars = Boolean(cue.chartBars && cue.chartBars.length > 0);
+  const bullets = cue.bullets ?? [];
+  const bars = cue.chartBars ?? [];
+
+  const cw = hasBullets || hasBars ? Math.min(490, w * 0.41) : Math.min(430, w * 0.36);
+  const baseHeaderH = cue.subtitle ? 74 : 56;
+  const bulletsH = hasBullets ? bullets.length * 30 + 14 : 0;
+  const barsH = hasBars ? bars.length * 36 + 16 : 0;
+  const ch = baseHeaderH + bulletsH + barsH;
+
   let cx = lang === 'ar' ? w - cw - 36 : 36;
-  let cy = 104;
+  let cy = 96;
   if (cue.position === 'top_end') cx = lang === 'ar' ? 36 : w - cw - 36;
   else if (cue.position === 'bottom_start') {
-    cy = h - 220;
+    cy = h - 220 - Math.max(0, ch - 80);
   } else if (cue.position === 'center_card') {
     cx = (w - cw) / 2;
-    cy = Math.round(h * 0.24);
+    cy = Math.round(h * 0.16);
   }
+
+  const cardAccent = cue.accentHex || accentHex;
+  const cueRelProgress = Math.min(1, Math.max(0.15, (elapsedSec - cue.startSec + 0.4) / 1.4));
+
   ctx.save();
-  drawRoundedRectCanvas(ctx, cx, cy, cw, ch, 12);
-  ctx.fillStyle = 'rgba(7, 16, 29, 0.9)';
+  drawRoundedRectCanvas(ctx, cx, cy, cw, ch, 14);
+  ctx.fillStyle = 'rgba(7, 16, 29, 0.93)';
   ctx.fill();
-  ctx.strokeStyle = cue.accentHex || accentHex;
-  ctx.lineWidth = 2;
+  ctx.strokeStyle = cardAccent;
+  ctx.lineWidth = 2.2;
   ctx.stroke();
 
-  const tx = lang === 'ar' ? cx + cw - 16 : cx + 16;
+  const tx = lang === 'ar' ? cx + cw - 18 : cx + 18;
   ctx.textAlign = lang === 'ar' ? 'right' : 'left';
   ctx.textBaseline = 'middle';
   if (cue.badgeText) {
-    ctx.fillStyle = cue.accentHex || accentHex;
+    ctx.fillStyle = cardAccent;
     ctx.font = '800 12px "Cairo", sans-serif';
-    ctx.fillText(cue.badgeText, tx, cy + 16);
+    ctx.fillText(cue.badgeText, tx, cy + 17);
   }
   ctx.fillStyle = '#F8FAFC';
   ctx.font = '800 18px "Cairo", "IBM Plex Sans Arabic", sans-serif';
-  ctx.fillText(cue.title.slice(0, 44), tx, cy + (cue.subtitle ? 36 : ch / 2));
+  ctx.fillText(cue.title.slice(0, 48), tx, cy + (cue.subtitle ? 38 : 30));
   if (cue.subtitle) {
     ctx.fillStyle = '#CBD5E1';
     ctx.font = '600 13px "Cairo", "IBM Plex Sans Arabic", sans-serif';
-    ctx.fillText(cue.subtitle.slice(0, 56), tx, cy + 58);
+    ctx.fillText(cue.subtitle.slice(0, 62), tx, cy + 59);
+  }
+
+  let cursorY = cy + baseHeaderH;
+  if (hasBullets) {
+    bullets.forEach((b, idx) => {
+      const revealAlpha = Math.max(0.25, Math.min(1, cueRelProgress * bullets.length - idx * 0.35));
+      ctx.save();
+      ctx.globalAlpha = revealAlpha;
+      const dotX = lang === 'ar' ? cx + cw - 24 : cx + 24;
+      ctx.fillStyle = cardAccent;
+      ctx.beginPath();
+      ctx.arc(dotX, cursorY + 12, 4.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#F1F5F9';
+      ctx.font = '700 14px "Cairo", "IBM Plex Sans Arabic", sans-serif';
+      ctx.fillText(b.slice(0, 56), lang === 'ar' ? dotX - 14 : dotX + 14, cursorY + 13);
+      ctx.restore();
+      cursorY += 30;
+    });
+    cursorY += 6;
+  }
+
+  if (hasBars) {
+    const barW = cw - 40;
+    const barStartX = cx + 20;
+    bars.forEach((bar) => {
+      const pct = Math.max(4, Math.min(100, bar.valuePct));
+      ctx.fillStyle = '#E2E8F0';
+      ctx.font = '700 13px "Cairo", "IBM Plex Sans Arabic", sans-serif';
+      ctx.textAlign = lang === 'ar' ? 'right' : 'left';
+      ctx.fillText(bar.label.slice(0, 40), lang === 'ar' ? barStartX + barW : barStartX, cursorY + 8);
+      ctx.textAlign = lang === 'ar' ? 'left' : 'right';
+      ctx.fillStyle = bar.colorHex || cardAccent;
+      ctx.fillText(`${pct}%`, lang === 'ar' ? barStartX : barStartX + barW, cursorY + 8);
+
+      ctx.fillStyle = 'rgba(148, 163, 184, 0.2)';
+      drawRoundedRectCanvas(ctx, barStartX, cursorY + 18, barW, 9, 4);
+      ctx.fill();
+
+      const fillW = (barW * pct * Math.min(1, cueRelProgress)) / 100;
+      ctx.fillStyle = bar.colorHex || cardAccent;
+      drawRoundedRectCanvas(ctx, lang === 'ar' ? barStartX + barW - fillW : barStartX, cursorY + 18, fillW, 9, 4);
+      ctx.fill();
+      cursorY += 36;
+    });
+  }
+  ctx.restore();
+}
+
+function drawDialogueCaptionOnCanvas(
+  ctx: CanvasRenderingContext2D,
+  w: number,
+  h: number,
+  caption: DialogueCaptionState | null | undefined,
+  overlay: BroadcastOverlayState,
+  accentHex: string,
+  lang: LangId,
+) {
+  if (!caption || !caption.text.trim()) return;
+  const tickerH = overlay.showTicker ? 42 : 0;
+  const lowerThirdSpace = overlay.showLowerThird || overlay.showSponsor ? 128 : 26;
+  const boxW = Math.min(w - 110, 960);
+  const boxH = 54;
+  const bx = (w - boxW) / 2;
+  const by = h - tickerH - lowerThirdSpace - boxH;
+
+  ctx.save();
+  drawRoundedRectCanvas(ctx, bx, by, boxW, boxH, 10);
+  ctx.fillStyle = 'rgba(4, 10, 20, 0.88)';
+  ctx.fill();
+  ctx.strokeStyle = accentHex;
+  ctx.lineWidth = 1.5;
+  ctx.stroke();
+
+  const label = `${caption.speakerName}:  ${caption.text}`.slice(0, 118);
+  ctx.fillStyle = '#F8FAFC';
+  ctx.font = '700 18px "Cairo", "IBM Plex Sans Arabic", sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(label, w / 2, by + boxH / 2 + 1);
+  if (lang === 'ar') {
+    ctx.direction = 'rtl';
   }
   ctx.restore();
 }
@@ -187,6 +300,7 @@ function drawBroadcastHudOnCanvas(
   sponsorLogoImg: HTMLImageElement | null,
   lambadaX5Img: HTMLImageElement | null,
   activeGraphicCue?: GraphicCue | null,
+  dialogueCaption?: DialogueCaptionState | null,
 ) {
   // Channel bug (top-end)
   if (overlay.showChannelBug) {
@@ -214,7 +328,8 @@ function drawBroadcastHudOnCanvas(
     }
   }
 
-  drawGraphicCueOnCanvas(ctx, w, h, activeGraphicCue, show.accentHex, lang);
+  drawGraphicCueOnCanvas(ctx, w, h, activeGraphicCue, show.accentHex, lang, elapsedSec);
+  drawDialogueCaptionOnCanvas(ctx, w, h, dialogueCaption, overlay, show.accentHex, lang);
 
   const tickerH = overlay.showTicker ? 42 : 0;
   const hasHeadline =
@@ -374,25 +489,26 @@ function drawBreakOverlayOnCanvas(
   sponsorLogoImg: HTMLImageElement | null,
   lambadaX5Img: HTMLImageElement | null,
   lambadaMixImg: HTMLImageElement | null,
+  customOutroTitle?: string | null,
 ) {
   const p = Math.max(0, Math.min(1, activeBreak.progress01));
   const fadeIn = Math.min(1, p / 0.12);
   const fadeOut = Math.min(1, (1 - p) / 0.12);
   const alpha = Math.min(fadeIn, fadeOut);
-  const slideEase = 1 - Math.pow(1 - Math.min(1, p / 0.24), 3);
+  const slideEase = 1 - Math.pow(1 - Math.min(1, p / 0.22), 3);
 
   ctx.save();
   ctx.globalAlpha = Math.max(0, Math.min(1, alpha));
 
-  if (activeBreak.type === 'channel_ident') {
+  if (activeBreak.type === 'channel_ident' || activeBreak.type === 'show_outro') {
+    const isOutro = activeBreak.type === 'show_outro';
     const bg = ctx.createLinearGradient(0, 0, w, h);
     bg.addColorStop(0, '#040B18');
-    bg.addColorStop(0.5, '#0B2242');
+    bg.addColorStop(0.5, isOutro ? '#102A45' : '#0B2242');
     bg.addColorStop(1, '#040B18');
     ctx.fillStyle = bg;
     ctx.fillRect(0, 0, w, h);
 
-    // Kinetic sweep bar
     const sweepX = -w * 0.4 + p * w * 1.8;
     const sweep = ctx.createLinearGradient(sweepX - 180, 0, sweepX + 180, 0);
     sweep.addColorStop(0, 'rgba(34,211,238,0)');
@@ -403,16 +519,37 @@ function drawBreakOverlayOnCanvas(
 
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillStyle = '#FFFFFF';
-    ctx.font = '900 92px "Cairo", sans-serif';
-    ctx.fillText('NOUB Studio', w / 2, h / 2 - 22);
+    if (isOutro) {
+      ctx.fillStyle = '#38BDF8';
+      ctx.font = '700 22px "Cairo", sans-serif';
+      ctx.fillText(lang === 'ar' ? 'نهاية الحلقة · شكراً لمتابعتكم' : 'END OF BROADCAST · THANK YOU FOR WATCHING', w / 2, h / 2 - 110);
 
-    ctx.fillStyle = '#22D3EE';
-    ctx.fillRect(w / 2 - 140 * slideEase, h / 2 + 34, 280 * slideEase, 6);
+      ctx.fillStyle = '#FFFFFF';
+      ctx.font = '900 44px "Cairo", sans-serif';
+      ctx.fillText((customOutroTitle || 'NOUB Studio').slice(0, 56), w / 2, h / 2 - 42);
 
-    ctx.fillStyle = '#FBBF24';
-    ctx.font = '700 28px "Cairo", sans-serif';
-    ctx.fillText('Human-led. Intelligence-assisted.', w / 2, h / 2 + 86);
+      ctx.fillStyle = '#F59E0B';
+      ctx.fillRect(w / 2 - 160 * slideEase, h / 2 + 12, 320 * slideEase, 5);
+
+      ctx.fillStyle = '#E2E8F0';
+      ctx.font = '800 30px "Cairo", sans-serif';
+      ctx.fillText('NOUB Studio', w / 2, h / 2 + 64);
+
+      ctx.fillStyle = '#94A3B8';
+      ctx.font = '700 20px "Cairo", sans-serif';
+      ctx.fillText('Human-led. Intelligence-assisted.', w / 2, h / 2 + 106);
+    } else {
+      ctx.fillStyle = '#FFFFFF';
+      ctx.font = '900 92px "Cairo", sans-serif';
+      ctx.fillText('NOUB Studio', w / 2, h / 2 - 22);
+
+      ctx.fillStyle = '#22D3EE';
+      ctx.fillRect(w / 2 - 140 * slideEase, h / 2 + 34, 280 * slideEase, 6);
+
+      ctx.fillStyle = '#FBBF24';
+      ctx.font = '700 28px "Cairo", sans-serif';
+      ctx.fillText('Human-led. Intelligence-assisted.', w / 2, h / 2 + 86);
+    }
   } else if (activeBreak.type === 'ad_4b') {
     const bg = ctx.createLinearGradient(0, 0, w, h);
     bg.addColorStop(0, '#06152B');
@@ -631,7 +768,10 @@ export const BroadcastViewport = React.forwardRef<BroadcastViewportHandle, Broad
       reelsSafeGuide,
       slotA,
       slotB,
+      slotC = null,
       activeSpeaker,
+      activeSpeakerSlot = null,
+      allowHeldProps = true,
       speechProgress01,
       activeTimeline,
       cameraShot,
@@ -639,6 +779,8 @@ export const BroadcastViewport = React.forwardRef<BroadcastViewportHandle, Broad
       cameraCutTick,
       customCameraPose = null,
       activeGraphicCue = null,
+      dialogueCaption = null,
+      customOutroTitle = null,
       exportQuality = '720p',
       overlay,
       activeBreak,
@@ -728,6 +870,8 @@ export const BroadcastViewport = React.forwardRef<BroadcastViewportHandle, Broad
 
     const stateRef = useRef({
       activeSpeaker,
+      activeSpeakerSlot,
+      allowHeldProps,
       speechProgress01,
       activeTimeline,
       overlay,
@@ -739,6 +883,8 @@ export const BroadcastViewport = React.forwardRef<BroadcastViewportHandle, Broad
       cameraMotion,
       customCameraPose,
       activeGraphicCue,
+      dialogueCaption,
+      customOutroTitle,
       exportQuality,
       comparisonMode,
       comparisonActiveSpeaker,
@@ -749,6 +895,8 @@ export const BroadcastViewport = React.forwardRef<BroadcastViewportHandle, Broad
     });
     stateRef.current = {
       activeSpeaker,
+      activeSpeakerSlot,
+      allowHeldProps,
       speechProgress01,
       activeTimeline,
       overlay,
@@ -760,6 +908,8 @@ export const BroadcastViewport = React.forwardRef<BroadcastViewportHandle, Broad
       cameraMotion,
       customCameraPose,
       activeGraphicCue,
+      dialogueCaption,
+      customOutroTitle,
       exportQuality,
       comparisonMode,
       comparisonActiveSpeaker,
@@ -773,8 +923,10 @@ export const BroadcastViewport = React.forwardRef<BroadcastViewportHandle, Broad
     const comparisonStageRef = useRef<CharacterComparisonStage | null>(null);
     const anchorARef = useRef<StudioAnchorController | null>(null);
     const anchorBRef = useRef<StudioAnchorController | null>(null);
+    const anchorCRef = useRef<StudioAnchorController | null>(null);
     const anchorAPersonaIdRef = useRef<string | null>(null);
     const anchorBPersonaIdRef = useRef<string | null>(null);
+    const anchorCPersonaIdRef = useRef<string | null>(null);
     const sceneRef = useRef<THREE.Scene | null>(null);
     const rendererRef = useRef<THREE.WebGLRenderer | null>(null);
     const maxAnisoRef = useRef(4);
@@ -954,7 +1106,7 @@ export const BroadcastViewport = React.forwardRef<BroadcastViewportHandle, Broad
           }, 3600);
         });
       },
-      async startRecording(withMicAudio = false) {
+      async startRecording(withMicAudio = false, recOptions?: StartRecordingOptions) {
         const glCanvas = rendererRef.current?.domElement;
         if (!glCanvas || recorderRef.current) return false;
         if (typeof MediaRecorder === 'undefined') {
@@ -978,7 +1130,7 @@ export const BroadcastViewport = React.forwardRef<BroadcastViewportHandle, Broad
           const stream = recCanvas.captureStream(30);
           recordStreamRef.current = stream;
 
-          // Route imported studio audio track & chime directly into recorded WebM video
+          // Route broadcast Web Audio master bus (stings + AudioStudio music beds/ducking/SFX) into recorded video
           const audioTracks = broadcastAudio.getRecordAudioTracks();
           audioTracks.forEach((track) => stream.addTrack(track.clone()));
 
@@ -988,7 +1140,7 @@ export const BroadcastViewport = React.forwardRef<BroadcastViewportHandle, Broad
               micStreamRef.current = mic;
               mic.getAudioTracks().forEach((t) => stream.addTrack(t));
             } catch {
-              // Proceed cleanly with studio TTS audio even if mic permission denied
+              // Proceed cleanly with studio Web Audio mix even if mic permission denied
             }
           }
 
@@ -1009,16 +1161,30 @@ export const BroadcastViewport = React.forwardRef<BroadcastViewportHandle, Broad
             if (ev.data && ev.data.size > 0) recordChunksRef.current.push(ev.data);
           };
           recorder.onstop = () => {
-            const blob = new Blob(recordChunksRef.current, { type: chosenMime || 'video/webm' });
-            const url = URL.createObjectURL(blob);
-            const a = document.createElement('a');
-            const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
-            a.href = url;
-            a.download = `NOUB-Studio-${stateRef.current.show.id}-${stamp}.webm`;
-            document.body.appendChild(a);
-            a.click();
-            document.body.removeChild(a);
-            setTimeout(() => URL.revokeObjectURL(url), 4000);
+            const finalMime = recorder.mimeType || chosenMime || 'video/webm';
+            const blob = new Blob(recordChunksRef.current, { type: finalMime });
+            const actualDurSec = Math.max(1, (performance.now() - recordStartTimeRef.current) / 1000);
+
+            if (recOptions?.onRecordedBlob) {
+              try {
+                recOptions.onRecordedBlob(blob, finalMime, actualDurSec);
+              } catch {
+                // ignore storage callback error
+              }
+            }
+
+            if (!recOptions?.suppressAutoDownload) {
+              const url = URL.createObjectURL(blob);
+              const a = document.createElement('a');
+              const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
+              a.href = url;
+              const prefix = recOptions?.filenamePrefix || `NOUB-Studio-${stateRef.current.show.id}`;
+              a.download = `${prefix}-${stamp}.webm`;
+              document.body.appendChild(a);
+              a.click();
+              document.body.removeChild(a);
+              setTimeout(() => URL.revokeObjectURL(url), 4000);
+            }
 
             recordChunksRef.current = [];
             recordStreamRef.current?.getTracks().forEach((t) => t.stop());
@@ -1073,6 +1239,7 @@ export const BroadcastViewport = React.forwardRef<BroadcastViewportHandle, Broad
               sponsorLogoImgRef.current,
               lambadaX5ImgRef.current,
               stateRef.current.activeGraphicCue,
+              stateRef.current.dialogueCaption,
             );
             if (stateRef.current.activeBreak && stateRef.current.activeBreak.type !== 'none') {
               drawBreakOverlayOnCanvas(
@@ -1084,6 +1251,7 @@ export const BroadcastViewport = React.forwardRef<BroadcastViewportHandle, Broad
                 sponsorLogoImgRef.current,
                 lambadaX5ImgRef.current,
                 lambadaMixImgRef.current,
+                stateRef.current.customOutroTitle,
               );
             }
           }, 33);
@@ -1262,23 +1430,38 @@ export const BroadcastViewport = React.forwardRef<BroadcastViewportHandle, Broad
         } else {
           studio.update(dt, elapsed);
 
+          const curSpeaker = st.activeSpeakerSlot ?? st.activeSpeaker;
+          const allowProps = st.allowHeldProps !== false;
+
           anchorARef.current?.update(dt, elapsed, {
-            isSpeaking: st.activeSpeaker === 'A',
-            partnerSpeaking: st.activeSpeaker === 'B',
-            timeline: st.activeSpeaker === 'A' ? st.activeTimeline : null,
-            progress01: st.activeSpeaker === 'A' ? st.speechProgress01 : 0,
+            isSpeaking: curSpeaker === 'A',
+            partnerSpeaking: curSpeaker === 'B' || curSpeaker === 'C',
+            timeline: curSpeaker === 'A' ? st.activeTimeline : null,
+            progress01: curSpeaker === 'A' ? st.speechProgress01 : 0,
             lookAtPartnerYaw: 1,
             presenterDrivenMotion: st.presenterDrivenMotion,
             performanceState: st.performanceState,
+            allowHeldProps: allowProps,
           });
           anchorBRef.current?.update(dt, elapsed, {
-            isSpeaking: st.activeSpeaker === 'B',
-            partnerSpeaking: st.activeSpeaker === 'A',
-            timeline: st.activeSpeaker === 'B' ? st.activeTimeline : null,
-            progress01: st.activeSpeaker === 'B' ? st.speechProgress01 : 0,
+            isSpeaking: curSpeaker === 'B',
+            partnerSpeaking: curSpeaker === 'A' || curSpeaker === 'C',
+            timeline: curSpeaker === 'B' ? st.activeTimeline : null,
+            progress01: curSpeaker === 'B' ? st.speechProgress01 : 0,
             lookAtPartnerYaw: -1,
             presenterDrivenMotion: st.presenterDrivenMotion,
             performanceState: st.performanceState,
+            allowHeldProps: allowProps,
+          });
+          anchorCRef.current?.update(dt, elapsed, {
+            isSpeaking: curSpeaker === 'C',
+            partnerSpeaking: curSpeaker === 'A' || curSpeaker === 'B',
+            timeline: curSpeaker === 'C' ? st.activeTimeline : null,
+            progress01: curSpeaker === 'C' ? st.speechProgress01 : 0,
+            lookAtPartnerYaw: -1,
+            presenterDrivenMotion: st.presenterDrivenMotion,
+            performanceState: st.performanceState,
+            allowHeldProps: allowProps,
           });
         }
 
@@ -1313,8 +1496,10 @@ export const BroadcastViewport = React.forwardRef<BroadcastViewportHandle, Broad
         }
         anchorARef.current?.dispose();
         anchorBRef.current?.dispose();
+        anchorCRef.current?.dispose();
         anchorARef.current = null;
         anchorBRef.current = null;
+        anchorCRef.current = null;
         comparisonStageRef.current?.dispose();
         comparisonStageRef.current = null;
         studio.dispose();
@@ -1330,10 +1515,12 @@ export const BroadcastViewport = React.forwardRef<BroadcastViewportHandle, Broad
     // Switch among the 5 classic sets + Concept A/C previews cleanly + reposition anchors
     useEffect(() => {
       studioRef.current?.applyShowTheme(show, lang, activeSetId);
+      studioRef.current?.setThirdSeatActive(Boolean(slotC));
 
       const seatModeForRig = activeSetId === 'talk_lounge' ? 'talk_lounge' : show.layoutId;
       anchorARef.current?.setSeatMode(seatModeForRig);
       anchorBRef.current?.setSeatMode(seatModeForRig);
+      anchorCRef.current?.setSeatMode(seatModeForRig);
 
       const seats = getStudioAnchorPlacements(activeSetId);
       if (anchorARef.current) {
@@ -1343,6 +1530,10 @@ export const BroadcastViewport = React.forwardRef<BroadcastViewportHandle, Broad
       if (anchorBRef.current) {
         anchorBRef.current.root.position.set(...seats.B.position);
         anchorBRef.current.root.rotation.y = seats.B.rotationY;
+      }
+      if (anchorCRef.current) {
+        anchorCRef.current.root.position.set(...seats.C.position);
+        anchorCRef.current.root.rotation.y = seats.C.rotationY;
       }
 
       if (sceneRef.current && !comparisonMode) {
@@ -1385,6 +1576,7 @@ export const BroadcastViewport = React.forwardRef<BroadcastViewportHandle, Broad
         if (studioRef.current) studioRef.current.root.visible = true;
         if (anchorARef.current) anchorARef.current.root.visible = true;
         if (anchorBRef.current) anchorBRef.current.root.visible = true;
+        if (anchorCRef.current) anchorCRef.current.root.visible = Boolean(slotC);
         setLoadingComparison(false);
         return;
       }
@@ -1392,6 +1584,7 @@ export const BroadcastViewport = React.forwardRef<BroadcastViewportHandle, Broad
       if (studioRef.current) studioRef.current.root.visible = false;
       if (anchorARef.current) anchorARef.current.root.visible = false;
       if (anchorBRef.current) anchorBRef.current.root.visible = false;
+      if (anchorCRef.current) anchorCRef.current.root.visible = false;
 
       (scene.background as THREE.Color).set('#DCE3EC');
       if (scene.fog instanceof THREE.Fog) {
@@ -1573,6 +1766,57 @@ export const BroadcastViewport = React.forwardRef<BroadcastViewportHandle, Broad
       anchorBRef.current?.setSmileLevel(slotB.smileLevel);
     }, [slotB.smileLevel]);
 
+    // Optional 3rd Presenter Anchor C (used cleanly for 3-host broadcast panel demos)
+    useEffect(() => {
+      const scene = sceneRef.current;
+      studioRef.current?.setThirdSeatActive(Boolean(slotC));
+      if (!scene) return;
+
+      if (!slotC?.personaId) {
+        anchorCRef.current?.dispose();
+        anchorCRef.current = null;
+        anchorCPersonaIdRef.current = null;
+        return;
+      }
+
+      const persona = getAnchorPersona(slotC.personaId);
+      if (anchorCRef.current && anchorCPersonaIdRef.current === persona.id) {
+        anchorCRef.current.setSmileLevel(slotC.smileLevel);
+        anchorCRef.current.root.visible = !stateRef.current.comparisonMode;
+        return;
+      }
+
+      let cancelled = false;
+      createStudioAnchor(persona, maxAnisoRef.current, {
+        smileLevel: slotC.smileLevel,
+        layoutId: stateRef.current.show.layoutId,
+      })
+        .then((ctrl) => {
+          if (cancelled || !sceneRef.current) {
+            ctrl.dispose();
+            return;
+          }
+          anchorCRef.current?.dispose();
+          const seats = getStudioAnchorPlacements(stateRef.current.activeSetId);
+          ctrl.root.position.set(...seats.C.position);
+          ctrl.root.rotation.y = seats.C.rotationY;
+          ctrl.root.visible = !stateRef.current.comparisonMode;
+          sceneRef.current.add(ctrl.root);
+          anchorCRef.current = ctrl;
+          anchorCPersonaIdRef.current = persona.id;
+          if (sponsorLogoImgRef.current) {
+            ctrl.setSponsorLogoImage(sponsorLogoImgRef.current);
+          }
+        })
+        .catch((err) => {
+          console.error('Failed to load Anchor C:', err);
+        });
+
+      return () => {
+        cancelled = true;
+      };
+    }, [slotC?.personaId, slotC?.smileLevel, activeSetId]);
+
     const loadingAnchors = loadingA || loadingB;
     const sponsorLabel = lang === 'ar' ? overlay.sponsorLabelAr : overlay.sponsorLabelEn;
     const sponsorTagline = lang === 'ar' ? overlay.sponsorTaglineAr : overlay.sponsorTaglineEn;
@@ -1655,7 +1899,7 @@ export const BroadcastViewport = React.forwardRef<BroadcastViewportHandle, Broad
             }}
           >
             <div
-              className="bg-[#060d17]/92 backdrop-blur-md shadow-2xl flex items-stretch overflow-hidden"
+              className="bg-[#060d17]/95 shadow-2xl flex items-stretch overflow-hidden"
               style={{
                 [lang === 'ar' ? 'borderRight' : 'borderLeft']: `4px solid ${show.accentHex}`,
               }}
@@ -1760,23 +2004,47 @@ export const BroadcastViewport = React.forwardRef<BroadcastViewportHandle, Broad
           </div>
         )}
 
-        {/* Timed Production Graphic Cue Overlay (synced live + inside WebM export) */}
+        {/* Synchronized Dialogue Caption Bar (matches WebM baked captions) */}
+        {!comparisonMode && dialogueCaption && dialogueCaption.text.trim() && (
+          <div
+            className="pointer-events-none fixed left-1/2 -translate-x-1/2 z-15 w-[min(780px,calc(100vw-160px))] rounded-lg bg-[#040a14]/92 border px-4 py-2 text-center shadow-2xl"
+            style={{
+              bottom: overlay.showTicker
+                ? hasHeadlineBanner || overlay.showSponsor
+                  ? '146px'
+                  : '46px'
+                : hasHeadlineBanner || overlay.showSponsor
+                  ? '118px'
+                  : '20px',
+              borderColor: show.accentHex,
+            }}
+          >
+            <span className="text-xs sm:text-sm font-bold text-slate-50 leading-snug">
+              <span style={{ color: show.accentHex }} className="font-extrabold">
+                {dialogueCaption.speakerName}:{' '}
+              </span>
+              {dialogueCaption.text}
+            </span>
+          </div>
+        )}
+
+        {/* Timed Production Graphic Cue Overlay (with multi-point bullets & animated bar charts) */}
         {activeGraphicCue && !comparisonMode && (
           <div
-            className={`pointer-events-none absolute z-20 max-w-sm rounded-xl bg-[#07101d]/90 backdrop-blur-md border-2 px-3.5 py-2.5 shadow-2xl ${
+            className={`pointer-events-none absolute z-20 w-[min(390px,calc(100vw-150px))] rounded-xl bg-[#07101d]/94 border-2 px-4 py-3 shadow-2xl ${
               activeGraphicCue.position === 'center_card'
-                ? 'left-1/2 -translate-x-1/2 top-24 text-center'
+                ? 'left-1/2 -translate-x-1/2 top-20 text-center'
                 : activeGraphicCue.position === 'bottom_start'
-                  ? `bottom-44 ${lang === 'ar' ? 'right-6' : 'left-6'}`
+                  ? `bottom-44 ${lang === 'ar' ? 'right-16' : 'left-16'}`
                   : activeGraphicCue.position === 'top_end'
-                    ? `top-20 ${lang === 'ar' ? 'left-16' : 'right-16'}`
-                    : `top-20 ${lang === 'ar' ? 'right-16' : 'left-16'}`
+                    ? `top-16 ${lang === 'ar' ? 'left-16' : 'right-16'}`
+                    : `top-16 ${lang === 'ar' ? 'right-16' : 'left-16'}`
             }`}
             style={{ borderColor: activeGraphicCue.accentHex || show.accentHex }}
           >
             {activeGraphicCue.badgeText && (
               <div
-                className="text-[10px] font-black tracking-wide mb-0.5"
+                className="text-[11px] font-black tracking-wide mb-0.5"
                 style={{ color: activeGraphicCue.accentHex || show.accentHex }}
               >
                 {activeGraphicCue.badgeText}
@@ -1790,34 +2058,95 @@ export const BroadcastViewport = React.forwardRef<BroadcastViewportHandle, Broad
                 {activeGraphicCue.subtitle}
               </div>
             )}
+            {activeGraphicCue.bullets && activeGraphicCue.bullets.length > 0 && (
+              <ul className="mt-2.5 space-y-1.5 border-t border-slate-700/70 pt-2 text-start">
+                {activeGraphicCue.bullets.map((b) => (
+                  <li key={b} className="flex items-center gap-2 text-xs font-bold text-slate-100">
+                    <span
+                      className="w-2 h-2 rounded-full shrink-0"
+                      style={{ backgroundColor: activeGraphicCue.accentHex || show.accentHex }}
+                    />
+                    <span>{b}</span>
+                  </li>
+                ))}
+              </ul>
+            )}
+            {activeGraphicCue.chartBars && activeGraphicCue.chartBars.length > 0 && (
+              <div className="mt-2.5 space-y-2 border-t border-slate-700/70 pt-2.5 text-start">
+                {activeGraphicCue.chartBars.map((bar) => (
+                  <div key={bar.label} className="space-y-1">
+                    <div className="flex items-center justify-between text-[11px] font-bold">
+                      <span className="text-slate-100">{bar.label}</span>
+                      <span style={{ color: bar.colorHex || activeGraphicCue.accentHex || show.accentHex }}>
+                        {bar.valuePct}%
+                      </span>
+                    </div>
+                    <div className="h-2 rounded bg-slate-800 overflow-hidden">
+                      <div
+                        className="h-full rounded transition-all duration-700"
+                        style={{
+                          width: `${Math.max(4, Math.min(100, bar.valuePct))}%`,
+                          backgroundColor: bar.colorHex || activeGraphicCue.accentHex || show.accentHex,
+                        }}
+                      />
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
         )}
 
-        {/* Full-Screen Animated Commercial Break / Channel Bumper Overlay */}
+        {/* Full-Screen Animated Commercial Break / Channel Bumper / Outro Overlay */}
         {activeBreak && activeBreak.type !== 'none' && (() => {
           const p = Math.max(0, Math.min(1, activeBreak.progress01));
           const fade = Math.min(1, p / 0.12, (1 - p) / 0.12);
-          const slide = 1 - Math.pow(1 - Math.min(1, p / 0.24), 3);
+          const slide = 1 - Math.pow(1 - Math.min(1, p / 0.22), 3);
 
-          if (activeBreak.type === 'channel_ident') {
+          if (activeBreak.type === 'channel_ident' || activeBreak.type === 'show_outro') {
+            const isOutro = activeBreak.type === 'show_outro';
             return (
               <div
-                className="pointer-events-none absolute inset-0 z-35 flex flex-col items-center justify-center bg-gradient-to-br from-[#040b18] via-[#0b2242] to-[#040b18]"
+                className="pointer-events-none absolute inset-0 z-35 flex flex-col items-center justify-center bg-gradient-to-br from-[#040b18] via-[#0b2242] to-[#040b18] px-6 text-center"
                 style={{ opacity: fade }}
               >
-                <div
-                  className="text-5xl sm:text-7xl font-black tracking-widest text-white drop-shadow-2xl"
-                  style={{ transform: `scale(${0.92 + slide * 0.08})` }}
-                >
-                  NOUB Studio
-                </div>
-                <div
-                  className="h-1.5 rounded-full bg-cyan-400 my-4 transition-all"
-                  style={{ width: `${Math.round(slide * 240)}px` }}
-                />
-                <div className="text-lg sm:text-xl font-extrabold text-amber-400 tracking-wide">
-                  Human-led. Intelligence-assisted.
-                </div>
+                {isOutro ? (
+                  <>
+                    <div className="text-xs sm:text-sm font-extrabold tracking-widest text-sky-400 mb-3">
+                      {lang === 'ar' ? 'نهاية الحلقة · شكراً لمتابعتكم' : 'END OF BROADCAST · THANK YOU FOR WATCHING'}
+                    </div>
+                    <div
+                      className="text-2xl sm:text-4xl font-black text-white max-w-2xl leading-snug"
+                      style={{ transform: `translateY(${Math.round((1 - slide) * 16)}px)` }}
+                    >
+                      {customOutroTitle || 'NOUB Studio'}
+                    </div>
+                    <div
+                      className="h-1 bg-amber-400 my-5 transition-all"
+                      style={{ width: `${Math.round(slide * 280)}px` }}
+                    />
+                    <div className="text-xl sm:text-2xl font-extrabold text-slate-100">NOUB Studio</div>
+                    <div className="text-sm font-semibold text-slate-400 mt-1">
+                      Human-led. Intelligence-assisted.
+                    </div>
+                  </>
+                ) : (
+                  <>
+                    <div
+                      className="text-5xl sm:text-7xl font-black tracking-widest text-white drop-shadow-2xl"
+                      style={{ transform: `scale(${0.92 + slide * 0.08})` }}
+                    >
+                      NOUB Studio
+                    </div>
+                    <div
+                      className="h-1.5 rounded-full bg-cyan-400 my-4 transition-all"
+                      style={{ width: `${Math.round(slide * 240)}px` }}
+                    />
+                    <div className="text-lg sm:text-xl font-extrabold text-amber-400 tracking-wide">
+                      Human-led. Intelligence-assisted.
+                    </div>
+                  </>
+                )}
               </div>
             );
           }
@@ -1832,7 +2161,7 @@ export const BroadcastViewport = React.forwardRef<BroadcastViewportHandle, Broad
                   {lang === 'ar' ? 'فاصل إعلاني · الراعي الرسمي' : 'COMMERCIAL BREAK · OFFICIAL SPONSOR'}
                 </div>
                 <div
-                  className="w-40 h-32 sm:w-52 sm:h-40 rounded-3xl bg-gradient-to-br from-sky-300/25 via-sky-500/20 to-slate-900/60 border-2 border-sky-400/75 shadow-2xl flex items-center justify-center overflow-hidden mb-5 p-3 backdrop-blur-md"
+                  className="w-40 h-32 sm:w-52 sm:h-40 rounded-3xl bg-gradient-to-br from-sky-900/90 via-sky-800/80 to-slate-900/95 border-2 border-sky-400/75 shadow-2xl flex items-center justify-center overflow-hidden mb-5 p-3"
                   style={{ transform: `translateY(${Math.round((1 - slide) * 28)}px) scale(${0.92 + slide * 0.08})` }}
                 >
                   {sponsorCutoutUrl ? (
@@ -1860,7 +2189,7 @@ export const BroadcastViewport = React.forwardRef<BroadcastViewportHandle, Broad
                   ).map((item) => (
                     <span
                       key={item}
-                      className="px-4 py-2 rounded-xl bg-white/12 border border-sky-300/50 text-xs sm:text-sm font-extrabold text-white backdrop-blur"
+                      className="px-4 py-2 rounded-xl bg-[#0e2d5c]/90 border border-sky-300/50 text-xs sm:text-sm font-extrabold text-white"
                     >
                       {item}
                     </span>
@@ -1886,7 +2215,7 @@ export const BroadcastViewport = React.forwardRef<BroadcastViewportHandle, Broad
               </div>
               <div className="flex flex-col sm:flex-row items-center justify-center gap-5 w-full max-w-4xl">
                 <div
-                  className="w-72 sm:w-80 h-44 sm:h-52 rounded-3xl bg-[#1e0834]/75 border-2 border-amber-400/75 shadow-2xl p-3 flex items-center justify-center backdrop-blur-md"
+                  className="w-72 sm:w-80 h-44 sm:h-52 rounded-3xl bg-[#1e0834]/92 border-2 border-amber-400/75 shadow-2xl p-3 flex items-center justify-center"
                   style={{ transform: `translateX(${Math.round((1 - slide) * -48)}px)` }}
                 >
                   <img
@@ -1896,7 +2225,7 @@ export const BroadcastViewport = React.forwardRef<BroadcastViewportHandle, Broad
                   />
                 </div>
                 <div
-                  className="w-72 sm:w-80 h-44 sm:h-52 rounded-3xl bg-[#062c22]/75 border-2 border-emerald-400/75 shadow-2xl p-3 flex items-center justify-center backdrop-blur-md"
+                  className="w-72 sm:w-80 h-44 sm:h-52 rounded-3xl bg-[#062c22]/92 border-2 border-emerald-400/75 shadow-2xl p-3 flex items-center justify-center"
                   style={{ transform: `translateX(${Math.round((1 - slide) * 48)}px)` }}
                 >
                   <img
@@ -1960,7 +2289,7 @@ export const BroadcastViewport = React.forwardRef<BroadcastViewportHandle, Broad
           </div>
         )}
         {framingOverlay === 'presenter_gfx' && (
-          <div className="pointer-events-none absolute end-16 top-20 z-20 hidden w-56 rounded-xl border border-amber-400/45 bg-slate-950/65 p-3 text-end backdrop-blur-md sm:block">
+          <div className="pointer-events-none absolute end-16 top-20 z-20 hidden w-56 rounded-xl border border-amber-400/45 bg-slate-950/90 p-3 text-end sm:block">
             <div className="text-[10px] font-bold text-amber-300">
               {lang === 'ar' ? 'مساحة جرافيك المذيع' : 'Presenter GFX Slot'}
             </div>

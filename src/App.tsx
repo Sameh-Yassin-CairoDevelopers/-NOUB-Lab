@@ -134,6 +134,15 @@ import {
   fetchOperationCosts,
 } from './lib/creditsService';
 import { assetUrl } from './utils/assetUrl';
+import {
+  DEMO_PRODUCTIONS,
+  deleteDemoVideoFromVault,
+  listDemoVideosMetaFromVault,
+  saveDemoVideoToVault,
+  type DemoProductionSpec,
+  type StoredDemoVideoMeta,
+} from './studio/demoProductions';
+import type { DemoRenderQueueState } from './components/DemoProductionsDrawer';
 
 function createStoryboardForShow(showId: ShowThemeId, lang: 'ar' | 'en'): BroadcastSegment[] {
   const show = getShowTheme(showId);
@@ -176,6 +185,7 @@ export function App() {
 
   const [slotA, setSlotA] = useState<AnchorSlotConfig>(() => defaultSlotConfig(show.defaultAnchors[0]));
   const [slotB, setSlotB] = useState<AnchorSlotConfig>(() => defaultSlotConfig(show.defaultAnchors[1]));
+  const [slotC, setSlotC] = useState<AnchorSlotConfig | null>(null);
   const [editingSlot, setEditingSlot] = useState<AnchorSlot>('A');
 
   const [segments, setSegments] = useState<BroadcastSegment[]>(() => createStoryboardForShow('tech', lang));
@@ -183,6 +193,20 @@ export function App() {
   const [activeBeatIdx, setActiveBeatIdx] = useState(0);
   const [isPlaying, setIsPlaying] = useState(false);
   const [isVocalizing, setIsVocalizing] = useState(false);
+  const [isMouthSpeaking, setIsMouthSpeaking] = useState(false);
+  const [allowHeldProps, setAllowHeldProps] = useState(true);
+  const [activeDemoId, setActiveDemoId] = useState<string | null>(null);
+  const [customOutroTitle, setCustomOutroTitle] = useState<string | null>(null);
+  const [demoVaultMeta, setDemoVaultMeta] = useState<Record<string, StoredDemoVideoMeta>>({});
+  const [demoRenderQueue, setDemoRenderQueue] = useState<DemoRenderQueueState>({
+    active: false,
+    currentDemoId: null,
+    completedIds: [],
+    totalCount: DEMO_PRODUCTIONS.length,
+    elapsedSec: 0,
+  });
+  const demoQueueAbortRef = useRef(false);
+  const skipNextDecorLoadRef = useRef(false);
   const [previewingVoiceId, setPreviewingVoiceId] = useState<string | null>(null);
 
   const [speechEnabled, setSpeechEnabled] = useState(true);
@@ -211,7 +235,7 @@ export function App() {
     sponsorRotationMode: 'auto',
   }));
 
-  const [activeDrawer, setActiveDrawer] = useState<ActiveDrawerId>(null);
+  const [activeDrawer, setActiveDrawer] = useState<ActiveDrawerId>('demos');
   const [zenMode, setZenMode] = useState(false);
   const [studioPreview, setStudioPreview] = useState<StudioConceptPreviewId>('none');
   const activeSetId = studioPreview !== 'none' ? studioPreview : show.layoutId;
@@ -426,6 +450,17 @@ export function App() {
   // Subscribe to Supabase auth state (no-op when Supabase is unconfigured)
   useEffect(() => subscribeToAuthState(setAuthSnapshot), []);
 
+  // Hydrate rendered Demo WebM video metadata from IndexedDB across reloads
+  useEffect(() => {
+    let alive = true;
+    listDemoVideosMetaFromVault().then((meta) => {
+      if (alive) setDemoVaultMeta(meta);
+    });
+    return () => {
+      alive = false;
+    };
+  }, []);
+
   // Load workspace & credit summary lazily when auth state changes
   const refreshCredits = useCallback(async () => {
     const uid = authSnapshot.user?.id ?? null;
@@ -541,9 +576,54 @@ export function App() {
     return findActiveGraphicCue(graphicsCues, playbackElapsedSec);
   }, [previewCueId, graphicsCues, isPlaying, playbackElapsedSec]);
 
-  // Only animate mouth opening when voice/silent-lip-sync has actually begun speaking
+  // Honor 3-anchor speaker slots & avoid fake mouth flapping when no real voice audio is emitted
   const activeSpeaker: AnchorSlot | null =
-    isPlaying && isVocalizing && activeBeat ? activeBeat.speaker : null;
+    isPlaying && isMouthSpeaking && activeBeat ? activeBeat.speaker : null;
+
+  const activeSpeakerSlot: 'A' | 'B' | 'C' | null =
+    isPlaying && isMouthSpeaking && activeBeat
+      ? activeBeat.guestSlot === 'C' && slotC
+        ? 'C'
+        : activeBeat.speaker
+      : null;
+
+  const ensureAudioMixerConnected = useCallback(() => {
+    const ctx = broadcastAudio.ensureContext();
+    const master = broadcastAudio.getMasterGainNode();
+    if (ctx && master) {
+      audioStudioRuntime.connectExternalMixer(ctx, master);
+    }
+  }, []);
+
+  const dialogueCaption = useMemo(() => {
+    if (!isPlaying || !activeBeat || activeBreak) return null;
+    if (activeDemoId === null && !isVocalizing) return null;
+    const speakerId =
+      activeBeat.guestSlot === 'C' && slotC
+        ? slotC.personaId
+        : activeBeat.speaker === 'A'
+          ? slotA.personaId
+          : slotB.personaId;
+    const persona = getAnchorPersona(speakerId);
+    return {
+      speakerName: isAr ? persona.nameAr : persona.nameEn,
+      text: activeBeat.text,
+    };
+  }, [isPlaying, activeBeat, activeBreak, activeDemoId, isVocalizing, slotA.personaId, slotB.personaId, slotC, isAr]);
+
+  // Trigger brief info-pop SFX when a timed infographic/chart cue activates during live play
+  const lastCueSoundIdRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (!isPlaying || !activeGraphicCue) {
+      lastCueSoundIdRef.current = null;
+      return;
+    }
+    if (lastCueSoundIdRef.current !== activeGraphicCue.id) {
+      lastCueSoundIdRef.current = activeGraphicCue.id;
+      ensureAudioMixerConnected();
+      audioStudioRuntime.playProceduralAsset('noub_info_pop_sfx', 0.42, false, 'sfx');
+    }
+  }, [isPlaying, activeGraphicCue, ensureAudioMixerConnected]);
 
   // Compute flat pointer to next beat (for gapless prefetch & stepping)
   const getNextPointer = useCallback(
@@ -596,11 +676,21 @@ export function App() {
         onDone();
         return;
       }
+      ensureAudioMixerConnected();
+      audioStudioRuntime.applyDucking(false, ducking);
+
       const preset = BREAK_BUMPER_PRESETS.find((b) => b.id === type);
       const durMs = Math.max(1200, (durationSec || preset?.defaultDurationSec || 4.0) * 1000);
-      if (speechEnabled) {
+      if (type === 'ad_4b' || type === 'ad_lambada') {
+        audioStudioRuntime.playProceduralAsset('noub_whoosh_sfx', 0.55, false, 'transition_sfx');
+        audioStudioRuntime.playProceduralAsset('noub_ad_sting', 0.58, false, 'sfx');
+      } else if (type === 'show_outro') {
+        broadcastAudio.playOutroChime();
+        audioStudioRuntime.playProceduralAsset('noub_closing_theme', 0.52, false, 'intro_outro');
+      } else if (speechEnabled) {
         broadcastAudio.playIntroChime();
       }
+
       const start = performance.now();
       setActiveBreak({ type, progress01: 0 });
       const step = () => {
@@ -611,12 +701,15 @@ export function App() {
         } else {
           breakRafRef.current = null;
           setActiveBreak(null);
+          if (type === 'ad_4b' || type === 'ad_lambada') {
+            audioStudioRuntime.playProceduralAsset('noub_whoosh_sfx', 0.48, false, 'transition_sfx');
+          }
           onDone();
         }
       };
       breakRafRef.current = requestAnimationFrame(step);
     },
-    [speechEnabled],
+    [speechEnabled, ducking, ensureAudioMixerConnected],
   );
 
   const triggerCamera = useCallback((shot: CameraShotId, motion: CameraMotionId) => {
@@ -630,6 +723,7 @@ export function App() {
     if (!isPlaying || !activeSeg || !activeBeat) {
       stopAllSpeech();
       setIsVocalizing(false);
+      setIsMouthSpeaking(false);
       setSpeechProgress01(0);
       return;
     }
@@ -638,6 +732,7 @@ export function App() {
     let midCutFired = false;
     let advanced = false;
     setIsVocalizing(false);
+    setIsMouthSpeaking(false);
     setSpeechProgress01(0);
 
     // 1. Sync Segment Headline to On-Air Lower-Third automatically
@@ -660,16 +755,25 @@ export function App() {
     }
 
     const linePersona = getAnchorPersona(
-      activeBeat.speaker === 'A' ? slotA.personaId : slotB.personaId,
+      activeBeat.guestSlot === 'C' && slotC
+        ? slotC.personaId
+        : activeBeat.speaker === 'A'
+          ? slotA.personaId
+          : slotB.personaId,
     );
     const hasArabic = /[\u0600-\u06FF]/.test(activeBeat.text);
     const effectiveRate = Math.max(0.75, Math.min(1.35, speechRate * linePersona.voiceRate));
-    const estDuration = estimateSpeechDurationSec(activeBeat.text, effectiveRate);
+    const estDuration = Math.max(
+      1.2,
+      activeBeat.durationSecOverride ?? estimateSpeechDurationSec(activeBeat.text, effectiveRate),
+    );
 
     const advanceAfterPause = () => {
       if (cancelled || advanced) return;
       advanced = true;
       setIsVocalizing(false);
+      setIsMouthSpeaking(false);
+      audioStudioRuntime.applyDucking(false, ducking);
       setSpeechProgress01(1);
 
       const proceedNext = () => {
@@ -680,10 +784,11 @@ export function App() {
           setActiveBeatIdx(nextPtr.beatIdx);
         } else {
           setIsPlaying(false);
+          audioStudioRuntime.stopAll();
           setActiveSegIdx(0);
           setActiveBeatIdx(0);
           setSpeechProgress01(0);
-          triggerCamera('wide', 'smooth');
+          triggerCamera(slotC ? 'panelWide' : 'wide', 'smooth');
           if (autoStopRecordOnEndRef.current) {
             autoStopRecordOnEndRef.current = false;
             window.setTimeout(() => {
@@ -719,9 +824,11 @@ export function App() {
 
     let speechHandle: { stop: () => void } | null = null;
 
-    const startLipSyncLoop = (allowTimerEnd: boolean) => {
+    const startLipSyncLoop = (allowTimerEnd: boolean, realVoiceAudio: boolean) => {
       if (cancelled || advanced) return;
       setIsVocalizing(true);
+      setIsMouthSpeaking(realVoiceAudio);
+      audioStudioRuntime.applyDucking(true, ducking);
       const startMs = performance.now();
       let charProgress = -1;
 
@@ -748,8 +855,9 @@ export function App() {
       };
     };
 
-    if (!speechEnabled) {
-      startLipSyncLoop(true);
+    // During silent mode or recording without browser audio muxed, advance captions cleanly with closed relaxed mouth
+    if (!speechEnabled || (isRecording && !recordWithMic)) {
+      startLipSyncLoop(true, false);
     } else {
       let pushCharProgress: ((p: number) => void) | undefined;
       let startedSpeech = false;
@@ -763,13 +871,13 @@ export function App() {
         onStart: () => {
           if (cancelled || startedSpeech) return;
           startedSpeech = true;
-          pushCharProgress = startLipSyncLoop(false);
+          pushCharProgress = startLipSyncLoop(false, true);
         },
         onBoundaryProgress: (p) => {
           if (cancelled) return;
           if (!startedSpeech) {
             startedSpeech = true;
-            pushCharProgress = startLipSyncLoop(false);
+            pushCharProgress = startLipSyncLoop(false, true);
           }
           pushCharProgress?.(p);
         },
@@ -780,7 +888,7 @@ export function App() {
         onUnavailable: () => {
           if (cancelled || startedSpeech) return;
           startedSpeech = true;
-          startLipSyncLoop(true);
+          startLipSyncLoop(true, false);
         },
       });
     }
@@ -790,17 +898,24 @@ export function App() {
       speechHandle?.stop();
       stopAllSpeech();
       setIsVocalizing(false);
+      setIsMouthSpeaking(false);
     };
-  }, [isPlaying, activeSegIdx, activeBeatIdx, activeBeat?.id, speechEnabled, speechRate]);
+  }, [isPlaying, activeSegIdx, activeBeatIdx, activeBeat?.id, speechEnabled, speechRate, isRecording, recordWithMic, slotC]);
 
   // Switch among the 10 Show Themes / 5 Distinct Studio Sets
   const handleSelectShow = useCallback(
     (nextId: ShowThemeId) => {
       const next = getShowTheme(nextId);
       stopAllSpeech();
+      audioStudioRuntime.stopAll();
+      setActiveDemoId(null);
+      setCustomOutroTitle(null);
+      setSlotC(null);
+      setAllowHeldProps(true);
       setShowId(nextId);
       setIsPlaying(false);
       setIsVocalizing(false);
+      setIsMouthSpeaking(false);
       setActiveSegIdx(0);
       setActiveBeatIdx(0);
       setSpeechProgress01(0);
@@ -1027,9 +1142,182 @@ export function App() {
 
   // Load per-studio saved active decor automatically whenever switching studio set
   useEffect(() => {
+    if (skipNextDecorLoadRef.current) {
+      skipNextDecorLoadRef.current = false;
+      return;
+    }
     setDecorState(loadActiveDecorForSet(activeSetId));
     setActivePresetId(null);
   }, [activeSetId]);
+
+  const applyDemoSpecToStage = useCallback(
+    (demo: DemoProductionSpec) => {
+      stopAllSpeech();
+      audioStudioRuntime.stopAll();
+      setActiveBreak(null);
+      setPreviewCueId(null);
+      setIsPlaying(false);
+      setIsVocalizing(false);
+      setIsMouthSpeaking(false);
+
+      skipNextDecorLoadRef.current = true;
+      setActiveDemoId(demo.id);
+      setShowId(demo.showId);
+      setStudioPreview(demo.studioPreview);
+      setDecorState(cloneDecorState(demo.decorState));
+      setSlotA({ ...demo.slotA });
+      setSlotB({ ...demo.slotB });
+      setSlotC(demo.slotC ? { ...demo.slotC } : null);
+      setAllowHeldProps(demo.allowHeldProps);
+      setBgMusicAssetId(demo.bgMusicAssetId);
+      setCustomOutroTitle(isAr ? demo.outroTitleAr : demo.outroTitleEn);
+      setOverlay({ ...demo.overlay });
+      setSegments(
+        demo.segments.map((s) => ({
+          ...s,
+          beats: s.beats.map((b) => ({ ...b })),
+        })),
+      );
+      setGraphicsCues(
+        demo.graphicsCues.map((c) => ({
+          ...c,
+          bullets: c.bullets ? [...c.bullets] : undefined,
+          chartBars: c.chartBars ? c.chartBars.map((b) => ({ ...b })) : undefined,
+        })),
+      );
+      setActiveSegIdx(0);
+      setActiveBeatIdx(0);
+      setSpeechProgress01(0);
+      setCustomCameraPose(null);
+      triggerCamera(demo.slotC ? 'panelWide' : 'wide', 'zoomIn');
+    },
+    [isAr, stopAllSpeech, triggerCamera],
+  );
+
+  const handleWatchDemoLive = useCallback(
+    (demo: DemoProductionSpec) => {
+      broadcastAudio.unlockSpeech();
+      ensureAudioMixerConnected();
+      applyDemoSpecToStage(demo);
+      setActiveDrawer(null);
+      window.setTimeout(() => {
+        audioStudioRuntime.playProceduralAsset('noub_opening_theme', 0.45, false, 'intro_outro');
+        audioStudioRuntime.playProceduralAsset(demo.bgMusicAssetId, 0.34, true, 'bg_music');
+        setIsPlaying(true);
+      }, 420);
+      notify(isAr ? `بدء العرض الحي: ${demo.titleAr}` : `Playing live demo: ${demo.titleEn}`);
+    },
+    [applyDemoSpecToStage, ensureAudioMixerConnected, isAr, notify],
+  );
+
+  const handleRenderDemoToVault = useCallback(
+    (demo: DemoProductionSpec): Promise<boolean> => {
+      return new Promise((resolve) => {
+        broadcastAudio.unlockSpeech();
+        ensureAudioMixerConnected();
+        applyDemoSpecToStage(demo);
+
+        window.setTimeout(async () => {
+          autoStopRecordOnEndRef.current = true;
+          const ok = await viewportRef.current?.startRecording(false, {
+            demoId: demo.id,
+            filenamePrefix: `NOUB-Studio-${demo.id}`,
+            suppressAutoDownload: true,
+            onRecordedBlob: (blob, mimeType, durationSec) => {
+              void saveDemoVideoToVault(demo.id, blob, mimeType, durationSec)
+                .then((savedMeta) => {
+                  if (savedMeta) {
+                    setDemoVaultMeta((prev) => ({ ...prev, [demo.id]: savedMeta }));
+                    notify(
+                      isAr
+                        ? `تم حفظ فيديو «${demo.titleAr}» بنجاح للمشاهدة والتحميل`
+                        : `Saved demo video "${demo.titleEn}"`,
+                    );
+                  }
+                  resolve(true);
+                })
+                .catch(() => resolve(false));
+            },
+          });
+
+          if (!ok) {
+            autoStopRecordOnEndRef.current = false;
+            resolve(false);
+            return;
+          }
+
+          audioStudioRuntime.playProceduralAsset('noub_opening_theme', 0.45, false, 'intro_outro');
+          audioStudioRuntime.playProceduralAsset(demo.bgMusicAssetId, 0.34, true, 'bg_music');
+          setIsPlaying(true);
+        }, 550);
+      });
+    },
+    [applyDemoSpecToStage, ensureAudioMixerConnected, isAr, notify],
+  );
+
+  const handleRenderAllDemosSequentially = useCallback(async () => {
+    if (isRecording || demoRenderQueue.active) return;
+    demoQueueAbortRef.current = false;
+    setDemoRenderQueue({
+      active: true,
+      currentDemoId: DEMO_PRODUCTIONS[0]?.id ?? null,
+      completedIds: [],
+      totalCount: DEMO_PRODUCTIONS.length,
+      elapsedSec: 0,
+    });
+
+    const completed: string[] = [];
+    for (const demo of DEMO_PRODUCTIONS) {
+      if (demoQueueAbortRef.current) break;
+      setDemoRenderQueue({
+        active: true,
+        currentDemoId: demo.id,
+        completedIds: [...completed],
+        totalCount: DEMO_PRODUCTIONS.length,
+        elapsedSec: 0,
+      });
+      const ok = await handleRenderDemoToVault(demo);
+      if (demoQueueAbortRef.current) break;
+      if (ok) completed.push(demo.id);
+      await new Promise((r) => window.setTimeout(r, 450));
+    }
+
+    setDemoRenderQueue({
+      active: false,
+      currentDemoId: null,
+      completedIds: completed,
+      totalCount: DEMO_PRODUCTIONS.length,
+      elapsedSec: 0,
+    });
+    if (!demoQueueAbortRef.current && completed.length === DEMO_PRODUCTIONS.length) {
+      notify(isAr ? 'تم توليد وحفظ جميع الفيديوهات الثلاثة بنجاح!' : 'All 3 demo videos rendered & saved!');
+    }
+  }, [isRecording, demoRenderQueue.active, handleRenderDemoToVault, isAr, notify]);
+
+  const handleCancelDemoQueue = useCallback(() => {
+    demoQueueAbortRef.current = true;
+    autoStopRecordOnEndRef.current = false;
+    setIsPlaying(false);
+    audioStudioRuntime.stopAll();
+    if (isRecording) {
+      viewportRef.current?.stopRecording();
+    }
+    setDemoRenderQueue((prev) => ({ ...prev, active: false, currentDemoId: null }));
+    notify(isAr ? 'تم إيقاف التسجيل المتتابع' : 'Cancelled batch demo rendering');
+  }, [isRecording, isAr, notify]);
+
+  const handleDeleteDemoFromVault = useCallback(
+    async (demoId: string) => {
+      await deleteDemoVideoFromVault(demoId);
+      setDemoVaultMeta((prev) => {
+        const next = { ...prev };
+        delete next[demoId];
+        return next;
+      });
+      notify(isAr ? 'تم حذف نسخة الفيديو المحفوظة' : 'Deleted stored demo WebM');
+    },
+    [isAr, notify],
+  );
 
   const commitDecorState = useCallback(
     (updater: (prev: StudioDecorState) => StudioDecorState) => {
@@ -1895,7 +2183,10 @@ export function App() {
         reelsSafeGuide={reelsSafeGuide}
         slotA={slotA}
         slotB={slotB}
+        slotC={slotC}
         activeSpeaker={activeSpeaker}
+        activeSpeakerSlot={activeSpeakerSlot}
+        allowHeldProps={allowHeldProps}
         speechProgress01={speechProgress01}
         activeTimeline={activeTimeline}
         cameraShot={cameraShot}
@@ -1903,6 +2194,8 @@ export function App() {
         cameraCutTick={cameraCutTick}
         customCameraPose={customCameraPose}
         activeGraphicCue={activeGraphicCue}
+        dialogueCaption={dialogueCaption}
+        customOutroTitle={customOutroTitle}
         exportQuality={exportQuality}
         overlay={overlay}
         activeBreak={activeBreak}
@@ -2122,10 +2415,12 @@ export function App() {
             autoStopRecordOnEndRef.current = false;
             setIsPlaying(false);
             setIsVocalizing(false);
+            setIsMouthSpeaking(false);
+            audioStudioRuntime.stopAll();
             setActiveSegIdx(0);
             setActiveBeatIdx(0);
             setSpeechProgress01(0);
-            triggerCamera('wide', 'smooth');
+            triggerCamera(slotC ? 'panelWide' : 'wide', 'smooth');
           }}
           onToggleSpeech={() => setSpeechEnabled((v) => !v)}
           onSpeechRateChange={setSpeechRate}
@@ -2256,6 +2551,21 @@ export function App() {
               setSpatialPlaceMode(true);
               setSpatialPlaceTargetId(itemId);
             }
+          }}
+          activeDemoId={activeDemoId}
+          demoVaultMeta={demoVaultMeta}
+          demoRenderQueue={demoRenderQueue}
+          onWatchDemoLive={handleWatchDemoLive}
+          onRenderDemoToVault={(demo) => {
+            setActiveDrawer(null);
+            void handleRenderDemoToVault(demo);
+          }}
+          onRenderAllDemosSequentially={() => {
+            void handleRenderAllDemosSequentially();
+          }}
+          onCancelDemoQueue={handleCancelDemoQueue}
+          onDeleteDemoFromVault={(id) => {
+            void handleDeleteDemoFromVault(id);
           }}
         />
       )}

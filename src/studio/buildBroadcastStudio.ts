@@ -32,6 +32,7 @@ export interface BroadcastStudioRig {
     tagline: string;
     logoUrl: string | null;
   }) => void;
+  setThirdSeatActive: (active: boolean) => void;
   update: (dt: number, elapsedSec: number) => void;
   dispose: () => void;
 }
@@ -1757,6 +1758,15 @@ export function buildBroadcastStudio(
     productScreenTex = nextTex;
   };
 
+  // Optional 3rd Presenter Executive Wing Chair (visible only on 3-anchor programs)
+  const thirdSeatLeather = track(
+    new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.48, metalness: 0.14 }),
+  );
+  const thirdChairGroup = buildExecutiveChair(thirdSeatLeather, metalMat, 1.56, 0.24, -0.38);
+  thirdChairGroup.name = 'third_presenter_chair';
+  thirdChairGroup.visible = false;
+  root.add(thirdChairGroup);
+
   let currentShowRef: ShowTheme = initialShow;
   let currentLangRef: LangId = lang;
   let desiredSponsorVisible = true;
@@ -2262,6 +2272,12 @@ export function buildBroadcastStudio(
         loadedLogoImg = null;
       }
       rebuildSponsorTex(accentHex, label, tagline, loadedLogoImg);
+    },
+    setThirdSeatActive(active) {
+      const seat = getStudioAnchorPlacements(currentActiveSet).C;
+      thirdChairGroup.position.set(seat.position[0], 0, seat.position[2]);
+      thirdChairGroup.rotation.y = seat.rotationY;
+      thirdChairGroup.visible = active;
     },
     update(dt, elapsedSec) {
       const blend = Math.min(1, dt * 4.5);

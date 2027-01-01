@@ -94,6 +94,35 @@ class BroadcastAudioEngine {
     return this.recordDest ? this.recordDest.stream.getAudioTracks() : [];
   }
 
+  getMasterGainNode(): GainNode | null {
+    this.ensureContext();
+    return this.masterGain;
+  }
+
+  playOutroChime(): void {
+    try {
+      const ctx = this.ensureContext();
+      if (!ctx || !this.masterGain) return;
+      const now = ctx.currentTime;
+      const freqs = [392.0, 493.88, 587.33, 783.99];
+      freqs.forEach((f, i) => {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = i === 0 ? 'triangle' : 'sine';
+        osc.frequency.setValueAtTime(f, now + i * 0.09);
+        gain.gain.setValueAtTime(0.0001, now + i * 0.09);
+        gain.gain.linearRampToValueAtTime(0.11, now + i * 0.09 + 0.05);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + i * 0.09 + 1.25);
+        osc.connect(gain);
+        gain.connect(this.masterGain!);
+        osc.start(now + i * 0.09);
+        osc.stop(now + i * 0.09 + 1.35);
+      });
+    } catch {
+      // ignore
+    }
+  }
+
   getAvailableVoiceCount(lang?: 'ar' | 'en'): { total: number; matching: number } {
     if (typeof window === 'undefined' || !('speechSynthesis' in window)) {
       return { total: 0, matching: 0 };
