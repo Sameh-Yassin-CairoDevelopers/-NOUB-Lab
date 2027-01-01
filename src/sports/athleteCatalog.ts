@@ -1,4 +1,5 @@
 import { AthleteDesignMeta, AthleteId, ViewSelection } from '../types/sports';
+import { assetUrl } from '../utils/assetUrl';
 
 export const ATHLETE_DESIGNS: AthleteDesignMeta[] = [
   {
@@ -6,7 +7,7 @@ export const ATHLETE_DESIGNS: AthleteDesignMeta[] = [
     index: 0,
     sex: 'male',
     family: 'bip01',
-    modelUrl: '/models/athletes_male/01_kenji.glb',
+    modelUrl: assetUrl('models/athletes_male/01_kenji.glb'),
     nameAr: 'كينجي',
     nameEn: 'Kenji',
     sportAr: 'مدرب كلاب محترف · لياقة وكونغ فو',
@@ -31,7 +32,7 @@ export const ATHLETE_DESIGNS: AthleteDesignMeta[] = [
     index: 1,
     sex: 'female',
     family: 'bip01',
-    modelUrl: '/models/athletes/02_mia.glb',
+    modelUrl: assetUrl('models/athletes/02_mia.glb'),
     nameAr: 'مايا',
     nameEn: 'Maya',
     sportAr: 'مدربة كلاب محترفة · لياقة ورشاقة',

@@ -360,3 +360,21 @@ export interface CharacterCandidateReport {
   tradeoffsEn: string;
 }
 
+export interface StudioDecorPreset {
+  id: string;
+  name: string;
+  setId: ActiveStudioSetId;
+  decor: StudioDecorState;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface StudioSnapshotItem {
+  id: string;
+  label: string;
+  setId: ActiveStudioSetId;
+  dataUrl: string;
+  createdAt: string;
+}
+
+

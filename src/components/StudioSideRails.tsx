@@ -52,7 +52,9 @@ import type {
   ShowTheme,
   ShowThemeId,
   StudioConceptPreviewId,
+  StudioDecorPreset,
   StudioDecorState,
+  StudioSnapshotItem,
   WallToneId,
 } from '../types/studio';
 import {
@@ -105,6 +107,15 @@ export interface StudioSideRailsProps {
   studioPreview: StudioConceptPreviewId;
   onSelectStudioPreview: (id: StudioConceptPreviewId) => void;
   decorState: StudioDecorState;
+  decorPresets: StudioDecorPreset[];
+  activePresetId: string | null;
+  snapshots: StudioSnapshotItem[];
+  onCaptureSnapshot: (label?: string) => void;
+  onClearSnapshots: () => void;
+  onSaveDecorPreset: (name: string) => void;
+  onUpdateDecorPreset: (presetId: string) => void;
+  onLoadDecorPreset: (presetId: string) => void;
+  onDeleteDecorPreset: (presetId: string) => void;
   onToggleDecorElement: (key: DecorElementKey, visible: boolean) => void;
   onShowAllDecorElements: () => void;
   onAddDecorItem: (kind: DecorAddKind, zone: DecorPlacementZone, brandVariant?: '4b' | 'lambada' | 'noub') => void;
@@ -240,6 +251,15 @@ export const StudioSideRails: React.FC<StudioSideRailsProps> = (props) => {
     studioPreview,
     onSelectStudioPreview,
     decorState,
+    decorPresets,
+    activePresetId,
+    snapshots,
+    onCaptureSnapshot,
+    onClearSnapshots,
+    onSaveDecorPreset,
+    onUpdateDecorPreset,
+    onLoadDecorPreset,
+    onDeleteDecorPreset,
     onToggleDecorElement,
     onShowAllDecorElements,
     onAddDecorItem,
@@ -319,9 +339,11 @@ export const StudioSideRails: React.FC<StudioSideRailsProps> = (props) => {
   const [selectedAddKind, setSelectedAddKind] = useState<DecorAddKind>('ad_banner');
   const [selectedAddZone, setSelectedAddZone] = useState<DecorPlacementZone>('right_front');
   const [selectedBannerBrand, setSelectedBannerBrand] = useState<'4b' | 'lambada' | 'noub'>('4b');
+  const [presetNameInput, setPresetNameInput] = useState('');
 
   const activeSetId: ActiveStudioSetId =
     studioPreview !== 'none' ? studioPreview : show.layoutId;
+  const activeSetPresets = decorPresets.filter((p) => p.setId === activeSetId);
 
   useEffect(() => {
     if (activeDrawer === 'director') {
@@ -870,6 +892,90 @@ export const StudioSideRails: React.FC<StudioSideRailsProps> = (props) => {
                   ))}
                 </div>
 
+                {/* Persistent Multi-Preset Decor Manager (Preserves Original + Saves Multiple Named Editions) */}
+                <div className="p-2.5 rounded-xl bg-slate-900/90 border border-emerald-500/35 space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="text-[11px] font-extrabold text-emerald-300 truncate">
+                        {isAr ? 'نسخ الديكور المحفوظة (الأصلي + نسخك المتعددة)' : 'Saved Studio Versions (Original + Custom)'}
+                      </div>
+                      <div className="text-[10px] text-slate-400 truncate">
+                        {isAr ? 'الأصل محفوظ دائماً، وتُحفظ تعديلاتك تلقائياً' : 'Original always preserved · edits auto-persist'}
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={onResetDecor}
+                      className="px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-600 text-[10px] font-bold text-amber-300 flex items-center gap-1 shrink-0"
+                    >
+                      <RotateCcw className="w-3 h-3" />
+                      <span>{isAr ? 'الأصلي' : 'Original'}</span>
+                    </button>
+                  </div>
+
+                  <div className="flex items-center gap-1.5">
+                    <input
+                      type="text"
+                      value={presetNameInput}
+                      onChange={(e) => setPresetNameInput(e.target.value)}
+                      placeholder={isAr ? 'اسم النسخة (مثلاً: برنامج السيارات)' : 'Preset name (e.g. Auto Show)'}
+                      className="flex-1 min-w-0 px-2.5 py-1.5 rounded-lg bg-[#050d18] border border-slate-700 text-[11px] text-white"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onSaveDecorPreset(presetNameInput);
+                        setPresetNameInput('');
+                      }}
+                      className="px-2.5 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-[11px] font-black shrink-0"
+                    >
+                      {isAr ? 'حفظ نسخة' : 'Save Copy'}
+                    </button>
+                  </div>
+
+                  {activeSetPresets.length > 0 && (
+                    <div className="space-y-1 max-h-32 overflow-y-auto pt-0.5">
+                      {activeSetPresets.map((preset) => {
+                        const isActivePreset = activePresetId === preset.id;
+                        return (
+                          <div
+                            key={preset.id}
+                            className={`flex items-center justify-between gap-1.5 px-2 py-1.5 rounded-lg border text-[10px] ${
+                              isActivePreset
+                                ? 'bg-emerald-950/45 border-emerald-400 text-white'
+                                : 'bg-slate-950/80 border-slate-800 text-slate-200'
+                            }`}
+                          >
+                            <span className="font-extrabold truncate flex-1">{preset.name}</span>
+                            <button
+                              type="button"
+                              onClick={() => onLoadDecorPreset(preset.id)}
+                              className="px-1.5 py-0.5 rounded bg-sky-500/20 hover:bg-sky-500/35 text-sky-200 font-bold shrink-0"
+                            >
+                              {isAr ? 'تحميل' : 'Load'}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => onUpdateDecorPreset(preset.id)}
+                              className="px-1.5 py-0.5 rounded bg-amber-500/20 hover:bg-amber-500/35 text-amber-200 font-bold shrink-0"
+                            >
+                              {isAr ? 'تحديث' : 'Update'}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => onDeleteDecorPreset(preset.id)}
+                              aria-label={isAr ? 'حذف النسخة' : 'Delete preset'}
+                              className="p-1 text-slate-400 hover:text-red-400 shrink-0"
+                            >
+                              <Trash2 className="w-3 h-3" />
+                            </button>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+
                 {/* -------- SUB-TAB 1: CONCEPT A & C PREVIEWS + 10 SHOWS / 5 CLASSIC SETS -------- */}
                 {studioTab === 'layouts' && (
                   <div className="space-y-3.5">
@@ -965,6 +1071,60 @@ export const StudioSideRails: React.FC<StudioSideRailsProps> = (props) => {
                         </span>
                         <span className="text-[10px] font-black">{reelsSafeGuide ? (isAr ? 'مفعل' : 'ON') : (isAr ? 'معطل' : 'OFF')}</span>
                       </button>
+
+                      {/* Snapshot Capture & Visual Comparison Gallery */}
+                      <div className="pt-1 border-t border-slate-800 space-y-2">
+                        <div className="flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => onCaptureSnapshot()}
+                            className="flex-1 py-1.5 px-2.5 rounded-lg bg-sky-500 hover:bg-sky-400 text-slate-950 text-[11px] font-black flex items-center justify-center gap-1.5"
+                          >
+                            <Camera className="w-3.5 h-3.5" />
+                            <span>{isAr ? 'التقاط صورة معاينة (1280×720)' : 'Capture Preview Snapshot (1280×720)'}</span>
+                          </button>
+                          {snapshots.length > 0 && (
+                            <button
+                              type="button"
+                              onClick={onClearSnapshots}
+                              className="px-2 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-[10px] font-bold text-slate-300"
+                            >
+                              {isAr ? 'مسح' : 'Clear'}
+                            </button>
+                          )}
+                        </div>
+
+                        {snapshots.length > 0 && (
+                          <div className="grid grid-cols-2 gap-1.5">
+                            {snapshots.map((snap) => (
+                              <div
+                                key={snap.id}
+                                className="rounded-lg overflow-hidden bg-slate-950 border border-slate-700/80"
+                              >
+                                <img
+                                  src={snap.dataUrl}
+                                  alt={snap.label}
+                                  className="w-full aspect-video object-cover bg-slate-900"
+                                />
+                                <div className="p-1.5 flex items-center justify-between gap-1">
+                                  <div className="min-w-0">
+                                    <div className="text-[10px] font-bold text-white truncate">{snap.label}</div>
+                                    <div className="text-[9px] text-slate-400">{snap.createdAt}</div>
+                                  </div>
+                                  <a
+                                    href={snap.dataUrl}
+                                    download={`noub-studio-${snap.setId}-${snap.id}.png`}
+                                    title={isAr ? 'تحميل PNG' : 'Download PNG'}
+                                    className="p-1 rounded bg-slate-800 hover:bg-slate-700 text-amber-300 shrink-0"
+                                  >
+                                    <Download className="w-3 h-3" />
+                                  </a>
+                                </div>
+                              </div>
+                            ))}
+                          </div>
+                        )}
+                      </div>
                     </div>
 
                     <div className="text-[11px] font-extrabold text-slate-300 px-0.5">
@@ -1498,6 +1658,17 @@ export const StudioSideRails: React.FC<StudioSideRailsProps> = (props) => {
                               <span>{isAr ? 'اختبار نطق وحركة للثلاثة معاً' : 'Sync Speak & Gesture All 3'}</span>
                             </>
                           )}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            onCaptureSnapshot(isAr ? 'مقارنة الشخصيات الثلاث' : '3-Candidate Comparison')
+                          }
+                          title={isAr ? 'التقاط صورة المقارنة' : 'Capture Comparison PNG'}
+                          className="px-2.5 py-1.5 rounded-lg bg-sky-500 hover:bg-sky-400 text-slate-950 text-[11px] font-black flex items-center gap-1 shrink-0"
+                        >
+                          <Camera className="w-3.5 h-3.5" />
+                          <span>{isAr ? 'لقطة' : 'Snap'}</span>
                         </button>
                       </div>
                     </div>

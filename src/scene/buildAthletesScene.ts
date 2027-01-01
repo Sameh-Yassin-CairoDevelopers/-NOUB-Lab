@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { GLTFLoader, GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { createContactShadowTexture, createLabGridTexture } from '../engine/textures';
+import { assetUrl } from '../utils/assetUrl';
 import {
   AthleteDesignMeta,
   AthleteId,
@@ -247,7 +248,7 @@ export function buildAthletesScene(options: AthletesSceneOptions): AthletesScene
   const loadDogBase = (): Promise<GLTF | null> =>
     new Promise((resolve) => {
       loader.load(
-        '/models/dogs/gsd_base.glb',
+        assetUrl('models/dogs/gsd_base.glb'),
         (gltf) => {
           bumpProgress();
           resolve(disposed ? null : gltf);

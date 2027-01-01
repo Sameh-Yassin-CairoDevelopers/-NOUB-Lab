@@ -16,6 +16,7 @@ import {
 } from './lipSyncEngine';
 import { gestureEnvelope, pickRandomGesture, type ActiveGestureInstance } from './anchorGestures';
 import { COMPARISON_SLOT_X } from './characterComparisonData';
+import { assetUrl } from '../utils/assetUrl';
 
 const gltfLoader = new GLTFLoader();
 gltfLoader.setMeshoptDecoder(MeshoptDecoder);
@@ -188,7 +189,7 @@ async function createRocketboxCandidate(
   mode: 'baseline' | 'enhanced',
   maxAnisotropy: number,
 ): Promise<CandidateRigController> {
-  const gltf = await loadGltf('/models/anchors/business-female-01.glb');
+  const gltf = await loadGltf(assetUrl('models/anchors/business-female-01.glb'));
   const root = new THREE.Group();
   root.name = `candidate_${mode}_rocketbox`;
   const model = SkeletonUtils.clone(gltf.scene);
@@ -469,7 +470,7 @@ async function createRocketboxCandidate(
 }
 
 async function createRpmCandidate(maxAnisotropy: number): Promise<CandidateRigController> {
-  const gltf = await loadGltf('/models/candidates/rpm-pro-sample.glb');
+  const gltf = await loadGltf(assetUrl('models/candidates/rpm-pro-sample.glb'));
   const root = new THREE.Group();
   root.name = 'candidate_rpm_stylized_pro';
   const model = SkeletonUtils.clone(gltf.scene);

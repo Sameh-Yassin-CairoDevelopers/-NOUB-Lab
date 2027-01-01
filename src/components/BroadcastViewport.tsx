@@ -32,6 +32,7 @@ import {
   type CharacterComparisonStage,
 } from '../studio/characterComparison';
 import { getComparisonCameraPreset } from '../studio/characterComparisonData';
+import { assetUrl } from '../utils/assetUrl';
 
 export interface AudioMuxBenchmarkResult {
   blobUrl: string;
@@ -47,6 +48,7 @@ export interface BroadcastViewportHandle {
   startRecording: (withMicAudio?: boolean) => Promise<boolean>;
   stopRecording: () => void;
   resetCamera: () => void;
+  captureSnapshot: (options?: { includeHud?: boolean }) => string | null;
   runAudioMuxBenchmark: () => Promise<AudioMuxBenchmarkResult | null>;
 }
 
@@ -601,7 +603,7 @@ export const BroadcastViewport = React.forwardRef<BroadcastViewportHandle, Broad
         const cut = getTransparentCutout(x5, 'flood-product');
         if (alive && cut) setLambadaX5CutoutUrl(cut.dataUrl);
       };
-      x5.src = '/assets/aistudio/images__1__d286d020.jpg';
+      x5.src = assetUrl('assets/aistudio/images__1__d286d020.jpg');
 
       const mix = new Image();
       mix.crossOrigin = 'anonymous';
@@ -610,7 +612,7 @@ export const BroadcastViewport = React.forwardRef<BroadcastViewportHandle, Broad
         const cut = getTransparentCutout(mix, 'flood-product');
         if (alive && cut) setLambadaMixCutoutUrl(cut.dataUrl);
       };
-      mix.src = '/assets/aistudio/images_8d3265df.jpg';
+      mix.src = assetUrl('assets/aistudio/images_8d3265df.jpg');
 
       return () => {
         alive = false;
@@ -734,6 +736,50 @@ export const BroadcastViewport = React.forwardRef<BroadcastViewportHandle, Broad
     useImperativeHandle(ref, () => ({
       resetCamera() {
         applyShot(cameraShot, 'smooth', stateRef.current.activeSetId);
+      },
+      captureSnapshot(options) {
+        const renderer = rendererRef.current;
+        const scene = sceneRef.current;
+        const camera = cameraRef.current;
+        if (!renderer || !scene || !camera) return null;
+        renderer.render(scene, camera);
+        const gl = renderer.domElement;
+        const snapCanvas = document.createElement('canvas');
+        snapCanvas.width = 1280;
+        snapCanvas.height = 720;
+        const ctx = snapCanvas.getContext('2d');
+        if (!ctx) return null;
+        ctx.fillStyle = '#060c14';
+        ctx.fillRect(0, 0, snapCanvas.width, snapCanvas.height);
+
+        const srcRatio = gl.width / Math.max(1, gl.height);
+        const dstRatio = snapCanvas.width / snapCanvas.height;
+        let dw = snapCanvas.width;
+        let dh = snapCanvas.height;
+        let dx = 0;
+        let dy = 0;
+        if (srcRatio > dstRatio) {
+          dw = snapCanvas.height * srcRatio;
+          dx = (snapCanvas.width - dw) / 2;
+        } else {
+          dh = snapCanvas.width / srcRatio;
+          dy = (snapCanvas.height - dh) / 2;
+        }
+        ctx.drawImage(gl, dx, dy, dw, dh);
+        if (options?.includeHud !== false && !stateRef.current.comparisonMode) {
+          drawBroadcastHudOnCanvas(
+            ctx,
+            snapCanvas.width,
+            snapCanvas.height,
+            stateRef.current.overlay,
+            stateRef.current.show,
+            2.0,
+            stateRef.current.lang,
+            sponsorLogoImgRef.current,
+            lambadaX5ImgRef.current,
+          );
+        }
+        return snapCanvas.toDataURL('image/png');
       },
       async runAudioMuxBenchmark() {
         const glCanvas = rendererRef.current?.domElement;
@@ -1683,7 +1729,7 @@ export const BroadcastViewport = React.forwardRef<BroadcastViewportHandle, Broad
                   style={{ transform: `translateX(${Math.round((1 - slide) * -48)}px)` }}
                 >
                   <img
-                    src={lambadaX5CutoutUrl || '/assets/aistudio/images__1__d286d020.jpg'}
+                    src={lambadaX5CutoutUrl || assetUrl('assets/aistudio/images__1__d286d020.jpg')}
                     alt="Ocean Foods Lambada X5"
                     className="w-full h-full object-contain drop-shadow-2xl"
                   />
@@ -1693,7 +1739,7 @@ export const BroadcastViewport = React.forwardRef<BroadcastViewportHandle, Broad
                   style={{ transform: `translateX(${Math.round((1 - slide) * 48)}px)` }}
                 >
                   <img
-                    src={lambadaMixCutoutUrl || '/assets/aistudio/images_8d3265df.jpg'}
+                    src={lambadaMixCutoutUrl || assetUrl('assets/aistudio/images_8d3265df.jpg')}
                     alt="Ocean Foods Lambada Mix"
                     className="w-full h-full object-contain drop-shadow-2xl"
                   />

@@ -17,7 +17,9 @@ import type {
   DialogueBeat,
   ShowThemeId,
   StudioConceptPreviewId,
+  StudioDecorPreset,
   StudioDecorState,
+  StudioSnapshotItem,
   VisemeKeyframe,
 } from './types/studio';
 import { useLangPreference, useThemePreference } from './components/ThemeSystem';
@@ -26,8 +28,18 @@ import { StudioSideRails } from './components/StudioSideRails';
 import { BREAK_BUMPER_PRESETS, getShowTheme } from './studio/showCatalog';
 import { getAnchorPersona } from './studio/anchorCatalog';
 import { createDefaultDecorState } from './studio/decorCatalog';
+import {
+  cloneDecorState,
+  createDecorPreset,
+  deleteDecorPreset,
+  loadActiveDecorForSet,
+  loadDecorPresets,
+  saveActiveDecorForSet,
+  updateDecorPreset,
+} from './studio/decorPresets';
 import { broadcastAudio } from './studio/audioEngine';
 import { buildVisemeTimeline, estimateSpeechDurationSec } from './studio/lipSyncEngine';
+import { assetUrl } from './utils/assetUrl';
 
 function createStoryboardForShow(showId: ShowThemeId, lang: 'ar' | 'en'): BroadcastSegment[] {
   const show = getShowTheme(showId);
@@ -101,14 +113,21 @@ export function App() {
     sponsorLabelEn: '4B Smart Passenger Transport',
     sponsorTaglineAr: 'رحلتك أسرع وأكثر أماناً',
     sponsorTaglineEn: 'Safe, smart & seamless rides',
-    sponsorLogoUrl: '/assets/aistudio/4B_2b153a4a.png',
+    sponsorLogoUrl: assetUrl('assets/aistudio/4B_2b153a4a.png'),
     sponsorRotationMode: 'auto',
   }));
 
   const [activeDrawer, setActiveDrawer] = useState<ActiveDrawerId>(null);
   const [zenMode, setZenMode] = useState(false);
   const [studioPreview, setStudioPreview] = useState<StudioConceptPreviewId>('none');
-  const [decorState, setDecorState] = useState<StudioDecorState>(() => createDefaultDecorState());
+  const activeSetId = studioPreview !== 'none' ? studioPreview : show.layoutId;
+
+  const [decorState, setDecorState] = useState<StudioDecorState>(() =>
+    loadActiveDecorForSet(show.layoutId),
+  );
+  const [decorPresets, setDecorPresets] = useState<StudioDecorPreset[]>(() => loadDecorPresets());
+  const [activePresetId, setActivePresetId] = useState<string | null>(null);
+  const [snapshots, setSnapshots] = useState<StudioSnapshotItem[]>([]);
   const [reelsSafeGuide, setReelsSafeGuide] = useState(false);
 
   // Step 3: Side-by-Side 3-Candidate Character Comparison Stage state
@@ -517,6 +536,15 @@ export function App() {
     setRssLoading(true);
     try {
       const resp = await fetch('/api/rss');
+      const contentType = resp.headers.get('content-type') || '';
+      if (!resp.ok || !contentType.includes('application/json')) {
+        notify(
+          isAr
+            ? 'البث الثابت (GitHub Pages) يعمل بدون خادم — يمكنك تعديل شريط الأخبار يدوياً'
+            : 'Static hosting runs without RSS proxy — edit ticker text directly',
+        );
+        return;
+      }
       const data = (await resp.json()) as { ok?: boolean; items?: string[]; source?: string };
       if (data.ok && Array.isArray(data.items) && data.items.length > 0) {
         setOverlay((prev) => {
@@ -622,23 +650,43 @@ export function App() {
     [comparisonSampleLine, handleStopComparisonSpeech, isAr, speechEnabled],
   );
 
-  const handleToggleDecorElement = useCallback((key: DecorElementKey, visible: boolean) => {
-    setDecorState((prev) => ({
-      ...prev,
-      visibility: { ...prev.visibility, [key]: visible },
-    }));
-  }, []);
+  // Load per-studio saved active decor automatically whenever switching studio set
+  useEffect(() => {
+    setDecorState(loadActiveDecorForSet(activeSetId));
+    setActivePresetId(null);
+  }, [activeSetId]);
+
+  const commitDecorState = useCallback(
+    (updater: (prev: StudioDecorState) => StudioDecorState) => {
+      setDecorState((prev) => {
+        const next = updater(prev);
+        saveActiveDecorForSet(activeSetId, next);
+        return next;
+      });
+    },
+    [activeSetId],
+  );
+
+  const handleToggleDecorElement = useCallback(
+    (key: DecorElementKey, visible: boolean) => {
+      commitDecorState((prev) => ({
+        ...prev,
+        visibility: { ...prev.visibility, [key]: visible },
+      }));
+    },
+    [commitDecorState],
+  );
 
   const handleShowAllDecorElements = useCallback(() => {
-    setDecorState((prev) => ({
+    commitDecorState((prev) => ({
       ...prev,
       visibility: createDefaultDecorState().visibility,
     }));
-  }, []);
+  }, [commitDecorState]);
 
   const handleAddDecorItem = useCallback(
     (kind: DecorAddKind, zone: DecorPlacementZone, brandVariant?: '4b' | 'lambada' | 'noub') => {
-      setDecorState((prev) => ({
+      commitDecorState((prev) => ({
         ...prev,
         addedItems: [
           ...prev.addedItems,
@@ -651,34 +699,136 @@ export function App() {
         ],
       }));
     },
-    [],
+    [commitDecorState],
   );
 
-  const handleUpdateDecorItemZone = useCallback((id: string, zone: DecorPlacementZone) => {
-    setDecorState((prev) => ({
-      ...prev,
-      addedItems: prev.addedItems.map((it) => (it.id === id ? { ...it, zone } : it)),
-    }));
-  }, []);
+  const handleUpdateDecorItemZone = useCallback(
+    (id: string, zone: DecorPlacementZone) => {
+      commitDecorState((prev) => ({
+        ...prev,
+        addedItems: prev.addedItems.map((it) => (it.id === id ? { ...it, zone } : it)),
+      }));
+    },
+    [commitDecorState],
+  );
 
-  const handleRemoveDecorItem = useCallback((id: string) => {
-    setDecorState((prev) => ({
-      ...prev,
-      addedItems: prev.addedItems.filter((it) => it.id !== id),
-    }));
-  }, []);
+  const handleRemoveDecorItem = useCallback(
+    (id: string) => {
+      commitDecorState((prev) => ({
+        ...prev,
+        addedItems: prev.addedItems.filter((it) => it.id !== id),
+      }));
+    },
+    [commitDecorState],
+  );
 
-  const handleUpdateDecorSwaps = useCallback((patch: Partial<StudioDecorState['swaps']>) => {
-    setDecorState((prev) => ({
-      ...prev,
-      swaps: { ...prev.swaps, ...patch },
-    }));
-  }, []);
+  const handleUpdateDecorSwaps = useCallback(
+    (patch: Partial<StudioDecorState['swaps']>) => {
+      commitDecorState((prev) => ({
+        ...prev,
+        swaps: { ...prev.swaps, ...patch },
+      }));
+    },
+    [commitDecorState],
+  );
 
   const handleResetDecor = useCallback(() => {
-    setDecorState(createDefaultDecorState());
-    notify(isAr ? 'تمت استعادة ديكور الاستوديو الافتراضي' : 'Studio decor reset to default');
-  }, [isAr, notify]);
+    const def = createDefaultDecorState();
+    setDecorState(def);
+    setActivePresetId(null);
+    saveActiveDecorForSet(activeSetId, def);
+    notify(isAr ? 'تمت استعادة التصميم الأصلي للاستوديو' : 'Original studio decor restored');
+  }, [activeSetId, isAr, notify]);
+
+  const handleSaveDecorPreset = useCallback(
+    (name: string) => {
+      const { presets, created } = createDecorPreset({
+        name,
+        setId: activeSetId,
+        decor: decorState,
+      });
+      setDecorPresets(presets);
+      setActivePresetId(created.id);
+      saveActiveDecorForSet(activeSetId, decorState);
+      notify(
+        isAr
+          ? `تم حفظ نسخة "${created.name}" بنجاح مع بقاء الأصل محفوظاً`
+          : `Saved preset "${created.name}" while keeping original intact`,
+      );
+    },
+    [activeSetId, decorState, isAr, notify],
+  );
+
+  const handleUpdateDecorPreset = useCallback(
+    (presetId: string) => {
+      const next = updateDecorPreset(presetId, { decor: decorState });
+      setDecorPresets(next);
+      saveActiveDecorForSet(activeSetId, decorState);
+      notify(isAr ? 'تم تحديث النسخة المحفوظة بنجاح' : 'Updated saved studio preset');
+    },
+    [activeSetId, decorState, isAr, notify],
+  );
+
+  const handleLoadDecorPreset = useCallback(
+    (presetId: string) => {
+      const found = decorPresets.find((p) => p.id === presetId);
+      if (!found) return;
+      const cloned = cloneDecorState(found.decor);
+      setDecorState(cloned);
+      setActivePresetId(found.id);
+      saveActiveDecorForSet(found.setId, cloned);
+      notify(isAr ? `تم تحميل نسخة "${found.name}"` : `Loaded preset "${found.name}"`);
+    },
+    [decorPresets, isAr, notify],
+  );
+
+  const handleDeleteDecorPreset = useCallback(
+    (presetId: string) => {
+      const next = deleteDecorPreset(presetId);
+      setDecorPresets(next);
+      if (activePresetId === presetId) setActivePresetId(null);
+      notify(isAr ? 'تم حذف النسخة المحفوظة' : 'Deleted preset');
+    },
+    [activePresetId, isAr, notify],
+  );
+
+  const handleCaptureSnapshot = useCallback(
+    (customLabel?: string) => {
+      const dataUrl = viewportRef.current?.captureSnapshot({ includeHud: !comparisonMode });
+      if (!dataUrl) return;
+      const defaultLabel = comparisonMode
+        ? isAr
+          ? 'مقارنة الشخصيات الثلاث'
+          : '3-Candidate Comparison'
+        : studioPreview === 'daylight_loft'
+          ? isAr
+            ? 'الاستوديو A — تحرير نهاري'
+            : 'Studio A — Daylight Loft'
+          : studioPreview === 'brand_demo_stage'
+            ? isAr
+              ? 'الاستوديو C — منصة المنتجات'
+              : 'Studio C — Brand Stage'
+            : isAr
+              ? `استوديو ${show.nameAr}`
+              : `Studio ${show.nameEn}`;
+      setSnapshots((prev) => [
+        {
+          id: `snap-${Date.now()}`,
+          label: customLabel || defaultLabel,
+          setId: activeSetId,
+          dataUrl,
+          createdAt: new Date().toLocaleTimeString(),
+        },
+        ...prev.slice(0, 7),
+      ]);
+      notify(isAr ? 'تم التقاط صورة المعاينة بنجاح' : 'Preview snapshot captured');
+    },
+    [activeSetId, comparisonMode, isAr, notify, show.nameAr, show.nameEn, studioPreview],
+  );
+
+  const handleClearSnapshots = useCallback(() => {
+    setSnapshots([]);
+  }, []);
 
   const voiceAvailability = broadcastAudio.getAvailableVoiceCount(isAr ? 'ar' : 'en');
   const ttsModeLabel =
@@ -755,6 +905,15 @@ export function App() {
             );
           }}
           decorState={decorState}
+          decorPresets={decorPresets}
+          activePresetId={activePresetId}
+          snapshots={snapshots}
+          onCaptureSnapshot={handleCaptureSnapshot}
+          onClearSnapshots={handleClearSnapshots}
+          onSaveDecorPreset={handleSaveDecorPreset}
+          onUpdateDecorPreset={handleUpdateDecorPreset}
+          onLoadDecorPreset={handleLoadDecorPreset}
+          onDeleteDecorPreset={handleDeleteDecorPreset}
           onToggleDecorElement={handleToggleDecorElement}
           onShowAllDecorElements={handleShowAllDecorElements}
           onAddDecorItem={handleAddDecorItem}

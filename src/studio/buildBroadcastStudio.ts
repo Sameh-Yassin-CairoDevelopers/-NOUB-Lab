@@ -19,6 +19,7 @@ import {
 } from './studioBackdrops';
 import { getStudioAnchorPlacements } from './showCatalog';
 import { resolveDecorPlacement, type ResolvedPlacement } from './decorCatalog';
+import { assetUrl } from '../utils/assetUrl';
 
 export interface BroadcastStudioRig {
   root: THREE.Group;
@@ -1556,7 +1557,7 @@ export function buildBroadcastStudio(
       lambadaX5Img = x5;
       rebuildLambadaTex();
     };
-    x5.src = '/assets/aistudio/images__1__d286d020.jpg';
+    x5.src = assetUrl('assets/aistudio/images__1__d286d020.jpg');
 
     const mix = new Image();
     mix.crossOrigin = 'anonymous';
@@ -1564,7 +1565,7 @@ export function buildBroadcastStudio(
       lambadaMixImg = mix;
       rebuildLambadaTex();
     };
-    mix.src = '/assets/aistudio/images_8d3265df.jpg';
+    mix.src = assetUrl('assets/aistudio/images_8d3265df.jpg');
   }
 
   // Dynamic Broadcast Studio 3-Point + Rim Lighting Rig

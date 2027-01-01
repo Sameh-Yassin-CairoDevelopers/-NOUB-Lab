@@ -101,8 +101,8 @@ export const CHARACTER_CANDIDATE_REPORTS: CharacterCandidateReport[] = [
       'Dedicated glossy eyeball meshes, layered hair, teeth & eyewear (sharpest close-ups)',
       'Compact 4.6MB payload with 72 ARKit + Oculus visemes & micro-expressions',
     ],
-    tradeoffsAr: 'طابع Stylized أكثر من الواقعي، ملفات عينة TalkingHead غير تجارية، ويتطلب إعادة ضبط كل الإيماءات لعظام Mixamo.',
-    tradeoffsEn: 'Stylized aesthetic; TalkingHead sample is CC BY-NC 4.0; requires retargeting studio gestures.',
+    tradeoffsAr: 'طابع Stylized أكثر من الواقعي، ترخيص العينة CC BY-NC 4.0 غير تجاري، ومنصة RPM العامة أغلقت خدماتها التجارية للمطورين في يناير 2026 — للمقارنة البصرية فقط.',
+    tradeoffsEn: 'Stylized aesthetic, CC BY-NC 4.0 non-commercial sample, and RPM public developer platform shut down Jan 2026 — visual benchmark only.',
   },
 ];
 
@@ -117,19 +117,36 @@ export interface PipelineBenchmarkNote {
 
 export const OTHER_EVALUATED_PIPELINES: PipelineBenchmarkNote[] = [
   {
-    name: 'MakeHuman / MPFB2',
-    licenseAr: 'CC0 — مجاني وتجاري 100%',
-    licenseEn: 'CC0 — 100% Commercial Safe',
-    sizeNote: '~36.8 MB raw GLB',
-    verdictAr: 'ثقيل جداً في التحميل المباشر بدون ضغط Meshopt/Draco وتصدير مخصص عبر Blender.',
-    verdictEn: 'Too heavy for browser load without Blender pipeline + Draco/Meshopt compression.',
+    name: 'Microsoft Rocketbox + PBR/Rig Upgrade (المعتمد)',
+    licenseAr: 'MIT — تجاري 100% ومجاني بدون قيود',
+    licenseEn: 'MIT — 100% Commercial & Redistribution Safe',
+    sizeNote: '6.6 MB GLB · 175 Morphs',
+    verdictAr: 'الخيار الجاهز الآمن تجارياً حالياً: 12 مذيعاً بالبدلات مع ترقية خامات الجلد والعيون وحركة الأكتاف والرسغين.',
+    verdictEn: 'Best ready-to-ship commercial baseline: 12 tailored anchors upgraded with skin sheen, eye gaze, clavicles & wrists.',
   },
   {
-    name: 'Avaturn / VRoid Studio',
-    licenseAr: 'تجاري وفق حدود الباقة / VRoid Hub TOS',
-    licenseEn: 'Tier-gated Commercial / VRoid TOS',
-    sizeNote: '6–14 MB GLB/VRM',
-    verdictAr: 'Avaturn واقعي من الصور لكن مقيد باشتراك تجاري؛ VRoid أنمي/كارتوني لا يناسب قنوات الأخبار.',
-    verdictEn: 'Avaturn photoreal requires commercial plan; VRoid is anime-styled (unfit for broadcast).',
+    name: 'MakeHuman / MPFB2 (أقوى بديل مفتوح المصدر لاحقاً)',
+    licenseAr: 'CC0 (ملكية عامة) — تجاري 100% بدون أي رسوم',
+    licenseEn: 'CC0 Public Domain — 100% Commercial Free',
+    sizeNote: '~36.8 MB خام -> 5–8 MB بعد ضغط Meshopt/Draco',
+    verdictAr: 'يسمح ببناء شخصيات واقعية بملابس رسمية وتصدير ARKit/Visemes من Blender، ويحتاج مسار ضغط Meshopt لتقليل الحجم للويب.',
+    verdictEn: 'Allows custom photorealistic anchors with ARKit/Visemes from Blender once compressed via gltf-transform/Meshopt.',
+  },
+  {
+    name: 'Adobe Mixamo',
+    licenseAr: 'تجاري داخل التطبيقات المجمّعة (يمنع نشر الملفات الخام على GitHub عام)',
+    licenseEn: 'Commercial in compiled apps (raw source redistribution banned)',
+    sizeNote: 'بدون ARKit Blendshapes افتراضياً',
+    verdictAr: 'مناسب لتوليد حركات جسم إضافية، لكنه يفتقد تعبيرات الوجه ولا يسمح بتوزيع ملفات الشخصية الخام في مستودع عام.',
+    verdictEn: 'Great for extra body animations, but lacks built-in facial blendshapes and forbids redistributing raw files publicly.',
+  },
+  {
+    name: 'Avaturn Pro API',
+    licenseAr: 'ترخيص تجاري مدفوع (~$800/شهرياً)',
+    licenseEn: 'Paid Commercial Tier (~$800/mo Pro)',
+    sizeNote: '6–12 MB GLB + ARKit',
+    verdictAr: 'واقعية ممتازة وتوافق مباشر مع ARKit/Three.js، ومناسب مستقبلاً إذا رُصدت ميزانية لتوليد شخصيات خاصة بالعملاء.',
+    verdictEn: 'High photorealism + native ARKit GLB for Three.js if commercial API budget is allocated in future phases.',
   },
 ];
+
