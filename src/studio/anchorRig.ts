@@ -265,18 +265,27 @@ export async function createStudioAnchor(
   let lastIsSpeaking = false;
   const smoothShift = { x: 0, z: 0, yaw: 0 };
   const smoothArm = {
-    luZ: -0.60,
-    luX: -0.34,
-    ruZ: 0.60,
-    ruX: -0.34,
-    lfX: -0.94,
-    lfY: -0.46,
-    rfX: -0.94,
-    rfY: 0.46,
+    luZ: -0.78,
+    luX: -0.26,
+    ruZ: 0.78,
+    ruX: -0.26,
+    lfX: -0.78,
+    lfY: -0.42,
+    rfX: -0.78,
+    rfY: 0.42,
+    lClavZ: 0,
+    rClavZ: 0,
+    lHandX: 0.05,
+    lHandZ: 0,
+    rHandX: 0.05,
+    rHandZ: 0,
     spineX: 0,
+    spineYaw: 0,
     headYaw: 0,
     headPitch: 0,
     headRoll: 0,
+    eyeYaw: 0,
+    eyePitch: 0,
     paperWeight: 0,
     penWeight: 0,
   };
@@ -295,11 +304,28 @@ export async function createStudioAnchor(
     applyWorldOffsets(getBone('Bip01 L Calf'), getRestQuat('Bip01 L Calf'), [[1, 0, 0, Math.PI * 0.48]]);
     applyWorldOffsets(getBone('Bip01 R Calf'), getRestQuat('Bip01 R Calf'), [[1, 0, 0, Math.PI * 0.48]]);
 
-    // Upright poised torso with subtle natural breathing & gesture lean
-    const breathPitch = Math.sin(breathPhase) * 0.012;
-    applyWorldOffsets(getBone('Bip01 Spine'), getRestQuat('Bip01 Spine'), [[1, 0, 0, 0.02 + spineExtraX * 0.35]]);
-    applyWorldOffsets(getBone('Bip01 Spine1'), getRestQuat('Bip01 Spine1'), [[1, 0, 0, 0.02 + breathPitch]]);
-    applyWorldOffsets(getBone('Bip01 Spine2'), getRestQuat('Bip01 Spine2'), [[1, 0, 0, -0.02 + spineExtraX * 0.65]]);
+    // Upright poised torso with natural breathing, conversational twist toward partner, & gesture lean
+    const breathPitch = Math.sin(breathPhase) * 0.014;
+    applyWorldOffsets(getBone('Bip01 Spine'), getRestQuat('Bip01 Spine'), [
+      [1, 0, 0, 0.02 + spineExtraX * 0.35],
+      [0, 1, 0, arm.spineYaw * 0.35],
+    ]);
+    applyWorldOffsets(getBone('Bip01 Spine1'), getRestQuat('Bip01 Spine1'), [
+      [1, 0, 0, 0.02 + breathPitch],
+      [0, 1, 0, arm.spineYaw * 0.4],
+    ]);
+    applyWorldOffsets(getBone('Bip01 Spine2'), getRestQuat('Bip01 Spine2'), [
+      [1, 0, 0, -0.02 + spineExtraX * 0.65],
+      [0, 1, 0, arm.spineYaw * 0.25],
+    ]);
+
+    // Subtle natural shoulder/clavicle lift during speech, breathing & attentive reactions
+    applyWorldOffsets(getBone('Bip01 L Clavicle'), getRestQuat('Bip01 L Clavicle'), [
+      [0, 0, 1, arm.lClavZ],
+    ]);
+    applyWorldOffsets(getBone('Bip01 R Clavicle'), getRestQuat('Bip01 R Clavicle'), [
+      [0, 0, 1, arm.rClavZ],
+    ]);
 
     applyWorldOffsets(getBone('Bip01 L UpperArm'), getRestQuat('Bip01 L UpperArm'), [
       [0, 0, 1, arm.luZ],
@@ -317,6 +343,16 @@ export async function createStudioAnchor(
     applyWorldOffsets(getBone('Bip01 R Forearm'), getRestQuat('Bip01 R Forearm'), [
       [1, 0, 0, arm.rfX],
       [0, 1, 0, arm.rfY],
+    ]);
+
+    // Expressive relaxed wrists so palms pivot organically instead of looking stiff
+    applyWorldOffsets(getBone('Bip01 L Hand'), getRestQuat('Bip01 L Hand'), [
+      [1, 0, 0, arm.lHandX],
+      [0, 0, 1, arm.lHandZ],
+    ]);
+    applyWorldOffsets(getBone('Bip01 R Hand'), getRestQuat('Bip01 R Hand'), [
+      [1, 0, 0, arm.rHandX],
+      [0, 0, 1, arm.rHandZ],
     ]);
 
     // Gentle finger curl when holding pen or cue card so props nestle physically inside fingers
@@ -361,6 +397,16 @@ export async function createStudioAnchor(
       [0, 1, 0, headYaw * 0.65],
       [1, 0, 0, headPitch * 0.7],
       [0, 0, 1, headRoll],
+    ]);
+
+    // Natural eye gaze saccades leading head turns toward partner & camera
+    applyWorldOffsets(getBone('Bip01 LEye'), getRestQuat('Bip01 LEye'), [
+      [0, 1, 0, arm.eyeYaw],
+      [1, 0, 0, arm.eyePitch],
+    ]);
+    applyWorldOffsets(getBone('Bip01 REye'), getRestQuat('Bip01 REye'), [
+      [0, 1, 0, arm.eyeYaw],
+      [1, 0, 0, arm.eyePitch],
     ]);
   };
 
@@ -482,40 +528,88 @@ export async function createStudioAnchor(
       const gProgress = opts.isSpeaking
         ? Math.min(1, activeGesture.elapsedSec / Math.max(0.5, activeGesture.durationSec))
         : 0;
+      const baseEnv = opts.isSpeaking
+        ? gestureEnvelope(gProgress) * activeGesture.intensity * Math.min(0.92, persona.gestureEnergy * 0.82)
+        : 0;
+      // Modulate spoken envelope rhythmically with phrase cadence so hands move conversationally instead of freezing elevated
       const env = opts.isSpeaking
-        ? gestureEnvelope(gProgress) * activeGesture.intensity * Math.min(0.95, persona.gestureEnergy * 0.85)
+        ? baseEnv * (0.64 + 0.36 * Math.sin(elapsedSec * 2.15 + activeGesture.phase))
         : 0;
       const osc = opts.isSpeaking
         ? Math.sin(elapsedSec * gDef.oscFreq * activeGesture.tempoScale + activeGesture.phase) *
           gDef.oscAmp *
-          env
+          baseEnv
         : 0;
       const oscAlt = opts.isSpeaking
         ? Math.cos(elapsedSec * gDef.oscFreq * 0.85 * activeGesture.tempoScale + activeGesture.phase) *
           gDef.oscAmp *
-          0.68 *
-          env
+          0.72 *
+          baseEnv
         : 0;
 
-      const baseUZ = isLounge ? -0.64 : -0.60;
-      const baseUX = isLounge ? -0.22 : -0.34;
-      const baseFX = isLounge ? -0.82 : -0.94;
-      const baseFY = isLounge ? -0.36 : -0.46;
+      // Grounded broadcast desk & lounge arm baseline (elbows tucked comfortably near torso/desk)
+      const baseUZ = isLounge ? -0.76 : -0.78;
+      const baseUX = isLounge ? -0.22 : -0.26;
+      const baseFX = isLounge ? -0.74 : -0.78;
+      const baseFY = isLounge ? -0.36 : -0.42;
+
+      // When props are disabled, strictly clamp vertical lift so arms stay grounded in conversational zone
+      const gUpperZ = !allowProps ? Math.min(-0.70, gDef.upperZ) : gDef.upperZ;
+      const gUpperX = !allowProps ? Math.max(-0.36, gDef.upperX) : gDef.upperX;
+      const gForearmX = !allowProps ? Math.max(-0.89, gDef.forearmX) : gDef.forearmX;
 
       const useL = opts.isSpeaking && (activeGesture.hand === 'L' || activeGesture.hand === 'both');
       const useR = opts.isSpeaking && (activeGesture.hand === 'R' || activeGesture.hand === 'both');
+      const idleMicroL = !opts.isSpeaking ? Math.sin(elapsedSec * 0.82 + phaseOffset) * 0.016 : 0;
+      const idleMicroR = !opts.isSpeaking ? Math.cos(elapsedSec * 0.74 + phaseOffset + 0.9) * 0.016 : 0;
 
-      const targetLUZ = useL ? baseUZ + (gDef.upperZ - baseUZ) * env : baseUZ;
-      const targetLUX = useL ? baseUX + (gDef.upperX - baseUX) * env - osc * 0.25 : baseUX;
-      const targetLFX = useL ? baseFX + (gDef.forearmX - baseFX) * env + osc : baseFX;
-      const targetLFY = useL ? baseFY + (gDef.forearmY - baseFY) * env + oscAlt * 0.2 : baseFY;
+      const envL = useL ? env : opts.isSpeaking ? env * 0.22 : 0;
+      const envR = useR ? env : opts.isSpeaking ? env * 0.22 : 0;
 
-      const targetRUZ = useR ? -baseUZ + (-gDef.upperZ + baseUZ) * env : -baseUZ;
-      const targetRUX = useR ? baseUX + (gDef.upperX - baseUX) * env - oscAlt * 0.25 : baseUX;
-      const targetRFX = useR ? baseFX + (gDef.forearmX - baseFX) * env + oscAlt : baseFX;
-      const targetRFY = useR ? -baseFY + (-gDef.forearmY + baseFY) * env - osc * 0.2 : -baseFY;
+      const targetLUZ = baseUZ + (gUpperZ - baseUZ) * envL;
+      const targetLUX = baseUX + (gUpperX - baseUX) * envL - osc * (useL ? 0.24 : 0.08) + idleMicroL;
+      const targetLFX = baseFX + (gForearmX - baseFX) * envL + osc * (useL ? 1.0 : 0.35) + idleMicroL * 1.4;
+      const targetLFY = baseFY + (gDef.forearmY - baseFY) * envL + oscAlt * (useL ? 0.25 : 0.1);
 
-      const armBlend = Math.min(1, dt * (opts.isSpeaking ? 3.8 : 5.2));
+      const targetRUZ = -baseUZ + (-gUpperZ + baseUZ) * envR;
+      const targetRUX = baseUX + (gUpperX - baseUX) * envR - oscAlt * (useR ? 0.24 : 0.08) + idleMicroR;
+      const targetRFX = baseFX + (gForearmX - baseFX) * envR + oscAlt * (useR ? 1.0 : 0.35) + idleMicroR * 1.4;
+      const targetRFY = -baseFY + (-gDef.forearmY + baseFY) * envR - osc * (useR ? 0.25 : 0.1);
+
+      const targetLClavZ = (opts.isSpeaking ? envL * 0.028 : 0.008) * Math.sin(elapsedSec * 1.2 + phaseOffset);
+      const targetRClavZ = -(opts.isSpeaking ? envR * 0.028 : 0.008) * Math.cos(elapsedSec * 1.15 + phaseOffset);
+      const targetLHandX = 0.05 + (useL ? osc * 1.25 : idleMicroL * 0.6);
+      const targetLHandZ = useL ? 0.09 * envL + oscAlt * 0.8 : 0.02;
+      const targetRHandX = 0.05 + (useR ? oscAlt * 1.25 : idleMicroR * 0.6);
+      const targetRHandZ = useR ? -0.09 * envR - osc * 0.8 : -0.02;
+
+      // Natural co-host engagement cycle when partner speaks: gaze alternation + periodic affirmative nods
+      const lookBlend = opts.partnerSpeaking
+        ? 0.62 + 0.38 * Math.sin(elapsedSec * 0.46 + phaseOffset)
+        : 0;
+      const nodPeriod = 3.5 + (persona.index % 3) * 0.45;
+      const nodLocal = (elapsedSec + phaseOffset * 1.35) % nodPeriod;
+      const affirmativeNod =
+        opts.partnerSpeaking && nodLocal < 1.08
+          ? Math.sin((nodLocal / 1.08) * Math.PI * 2) * Math.sin((nodLocal / 1.08) * Math.PI) * 0.072
+          : 0;
+
+      const targetSpineYaw = opts.isSpeaking
+        ? Math.sin(elapsedSec * 0.72 + phaseOffset) * 0.025
+        : opts.partnerSpeaking
+          ? opts.lookAtPartnerYaw * 0.068 * lookBlend
+          : Math.sin(elapsedSec * 0.38 + phaseOffset) * 0.014;
+
+      const targetEyeYaw = opts.isSpeaking
+        ? Math.sin(elapsedSec * 1.55 + phaseOffset) * 0.032
+        : opts.partnerSpeaking
+          ? opts.lookAtPartnerYaw * 0.095 * lookBlend + Math.sin(elapsedSec * 1.85 + phaseOffset) * 0.016
+          : Math.sin(elapsedSec * 0.9 + phaseOffset) * 0.024;
+      const targetEyePitch = opts.partnerSpeaking
+        ? affirmativeNod * 0.35 + Math.cos(elapsedSec * 1.4 + phaseOffset) * 0.012
+        : Math.cos(elapsedSec * 0.75 + phaseOffset) * 0.01;
+
+      const armBlend = Math.min(1, dt * (opts.isSpeaking ? 4.2 : 4.8));
       smoothArm.luZ += (targetLUZ - smoothArm.luZ) * armBlend;
       smoothArm.luX += (targetLUX - smoothArm.luX) * armBlend;
       smoothArm.ruZ += (targetRUZ - smoothArm.ruZ) * armBlend;
@@ -524,10 +618,19 @@ export async function createStudioAnchor(
       smoothArm.lfY += (targetLFY - smoothArm.lfY) * armBlend;
       smoothArm.rfX += (targetRFX - smoothArm.rfX) * armBlend;
       smoothArm.rfY += (targetRFY - smoothArm.rfY) * armBlend;
-      smoothArm.spineX += ((opts.isSpeaking ? gDef.spineX * env : 0) - smoothArm.spineX) * armBlend;
+      smoothArm.lClavZ += (targetLClavZ - smoothArm.lClavZ) * armBlend;
+      smoothArm.rClavZ += (targetRClavZ - smoothArm.rClavZ) * armBlend;
+      smoothArm.lHandX += (targetLHandX - smoothArm.lHandX) * armBlend;
+      smoothArm.lHandZ += (targetLHandZ - smoothArm.lHandZ) * armBlend;
+      smoothArm.rHandX += (targetRHandX - smoothArm.rHandX) * armBlend;
+      smoothArm.rHandZ += (targetRHandZ - smoothArm.rHandZ) * armBlend;
+      smoothArm.spineX += ((opts.isSpeaking ? gDef.spineX * env : opts.partnerSpeaking ? affirmativeNod * 0.22 : 0) - smoothArm.spineX) * armBlend;
+      smoothArm.spineYaw += (targetSpineYaw - smoothArm.spineYaw) * Math.min(1, dt * 3.2);
       smoothArm.headYaw += ((opts.isSpeaking ? gDef.headYaw * env : 0) - smoothArm.headYaw) * armBlend;
       smoothArm.headPitch += ((opts.isSpeaking ? gDef.headPitch * env : 0) - smoothArm.headPitch) * armBlend;
       smoothArm.headRoll += ((opts.isSpeaking ? gDef.headRoll * env : 0) - smoothArm.headRoll) * armBlend;
+      smoothArm.eyeYaw += (targetEyeYaw - smoothArm.eyeYaw) * Math.min(1, dt * 8.5);
+      smoothArm.eyePitch += (targetEyePitch - smoothArm.eyePitch) * Math.min(1, dt * 8.5);
 
       const targetPaper = allowProps && opts.isSpeaking && gDef.paperLift > 0 ? gDef.paperLift * gestureEnvelope(gProgress) : 0;
       const targetPen = allowProps && opts.isSpeaking && gDef.penWrite > 0 ? gDef.penWrite * gestureEnvelope(gProgress) : 0;
@@ -544,15 +647,19 @@ export async function createStudioAnchor(
       const headScale = currentDna.headMotionRate;
 
       if (opts.isSpeaking) {
-        headYaw += Math.sin(elapsedSec * 1.35 + phaseOffset) * 0.028 * headScale;
-        headPitch += Math.sin(elapsedSec * 2.2 + phaseOffset) * 0.014 * headScale;
-        headRoll += Math.cos(elapsedSec * 1.15 + phaseOffset) * 0.012 * headScale;
+        headYaw += Math.sin(elapsedSec * 1.35 + phaseOffset) * 0.032 * headScale;
+        headPitch += Math.sin(elapsedSec * 2.2 + phaseOffset) * 0.018 * headScale;
+        headRoll += Math.cos(elapsedSec * 1.15 + phaseOffset) * 0.014 * headScale;
       } else if (opts.partnerSpeaking) {
-        // Respectful attentive gaze toward partner + subtle organic involuntary micro-motion
-        headYaw += opts.lookAtPartnerYaw * 0.16;
-        headPitch += Math.sin(elapsedSec * 0.72 + phaseOffset) * 0.008 * currentDna.involuntaryMotionRate;
+        // Active listener behavior: turn toward speaker with camera glances, periodic affirmative nods & empathetic head tilts
+        const motionGain = Math.max(0.75, currentDna.involuntaryMotionRate);
+        headYaw += opts.lookAtPartnerYaw * 0.23 * lookBlend + Math.sin(elapsedSec * 0.68 + phaseOffset) * 0.018 * motionGain;
+        headPitch += (affirmativeNod + Math.sin(elapsedSec * 0.95 + phaseOffset) * 0.014) * motionGain;
+        headRoll += (Math.sin(elapsedSec * 0.82 + phaseOffset) * 0.028 + opts.lookAtPartnerYaw * 0.024 * lookBlend) * motionGain;
       } else {
-        headYaw += Math.sin(elapsedSec * 0.45 + phaseOffset) * 0.012 * currentDna.involuntaryMotionRate;
+        headYaw += Math.sin(elapsedSec * 0.52 + phaseOffset) * 0.024 * currentDna.involuntaryMotionRate;
+        headPitch += Math.cos(elapsedSec * 0.68 + phaseOffset) * 0.014 * currentDna.involuntaryMotionRate;
+        headRoll += Math.sin(elapsedSec * 0.44 + phaseOffset) * 0.016 * currentDna.involuntaryMotionRate;
       }
 
       applySeatedPose(
@@ -637,6 +744,15 @@ export async function createStudioAnchor(
         penGroup.visible = false;
       }
 
+      const listenerBrowPulse =
+        !opts.isSpeaking && opts.partnerSpeaking
+          ? 0.08 + Math.max(0, Math.sin(elapsedSec * 1.12 + phaseOffset)) * 0.15
+          : 0;
+      const listenerSmilePulse =
+        !opts.isSpeaking && opts.partnerSpeaking
+          ? 0.05 + Math.max(0, Math.sin(elapsedSec * 0.88 + phaseOffset)) * 0.06
+          : 0;
+
       sampleFacialExpressionInto(
         expr,
         opts.timeline,
@@ -648,8 +764,8 @@ export async function createStudioAnchor(
         {
           blinkRatePerMin: currentDna.blinkRatePerMin,
           facialExpressiveness: currentDna.facialExpressiveness,
-          browLiftDelta: perfMeta.browLiftDelta,
-          smileDelta: perfMeta.smileDelta,
+          browLiftDelta: perfMeta.browLiftDelta + listenerBrowPulse,
+          smileDelta: perfMeta.smileDelta + listenerSmilePulse,
           audioAmpBoost: opts.audioAmpBoost,
         },
       );

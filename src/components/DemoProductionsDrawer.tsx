@@ -1,16 +1,24 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
+  Check,
   ChevronDown,
   ChevronUp,
   Clapperboard,
   Download,
+  Edit3,
+  Eye,
   Film,
+  Layers,
   Loader2,
   Music,
   Play,
+  Plus,
+  RotateCcw,
+  Save,
   Square,
   Trash2,
   Upload,
+  Users,
   Video,
   Volume2,
   VolumeX,
@@ -24,8 +32,9 @@ import {
   type DemoProductionSpec,
   type StoredDemoVideoMeta,
 } from '../studio/demoProductions';
-import { getAnchorPersona } from '../studio/anchorCatalog';
+import { ANCHOR_PERSONAS, getAnchorPersona } from '../studio/anchorCatalog';
 import { ROYALTY_FREE_AUDIO_LIBRARY } from '../studio/audioStudio';
+import type { ActiveDrawerId } from '../types/studio';
 
 export interface DemoRenderQueueState {
   active: boolean;
@@ -38,6 +47,7 @@ export interface DemoRenderQueueState {
 export interface DemoProductionsDrawerProps {
   lang: 'ar' | 'en';
   accentHex: string;
+  productions?: DemoProductionSpec[];
   activeDemoId: string | null;
   isPlaying: boolean;
   isRecording: boolean;
@@ -45,6 +55,12 @@ export interface DemoProductionsDrawerProps {
   vaultMeta: Record<string, StoredDemoVideoMeta>;
   renderQueue: DemoRenderQueueState;
   onWatchLive: (demo: DemoProductionSpec) => void;
+  onLoadProductionForReview?: (demo: DemoProductionSpec, targetDrawer?: ActiveDrawerId | null) => void;
+  onUpdateProductionInline?: (prodId: string, patch: Partial<DemoProductionSpec>) => void;
+  onAddCurrentStudioToFinal?: (customTitle?: string) => void;
+  onSaveStageEditsBackToProduction?: (prodId: string) => void;
+  onDeleteCustomProduction?: (prodId: string) => void;
+  onResetStarterProductions?: () => void;
   onRenderAndSaveWebm: (demo: DemoProductionSpec) => void;
   onRenderAllSequentially: () => void;
   onCancelQueue: () => void;
@@ -83,6 +99,7 @@ function formatSecLabel(sec: number, isAr: boolean): string {
 export const DemoProductionsDrawer: React.FC<DemoProductionsDrawerProps> = ({
   lang,
   accentHex,
+  productions,
   activeDemoId,
   isPlaying,
   isRecording,
@@ -90,6 +107,12 @@ export const DemoProductionsDrawer: React.FC<DemoProductionsDrawerProps> = ({
   vaultMeta,
   renderQueue,
   onWatchLive,
+  onLoadProductionForReview,
+  onUpdateProductionInline,
+  onAddCurrentStudioToFinal,
+  onSaveStageEditsBackToProduction,
+  onDeleteCustomProduction,
+  onResetStarterProductions,
   onRenderAndSaveWebm,
   onRenderAllSequentially,
   onCancelQueue,
@@ -110,7 +133,10 @@ export const DemoProductionsDrawer: React.FC<DemoProductionsDrawerProps> = ({
   onToggleHideLowerThirdDuringCaptions,
 }) => {
   const isAr = lang === 'ar';
+  const items = productions && productions.length > 0 ? productions : DEMO_PRODUCTIONS;
   const [expandedScenesId, setExpandedScenesId] = useState<string | null>(null);
+  const [quickEditId, setQuickEditId] = useState<string | null>(null);
+  const [newProdTitle, setNewProdTitle] = useState('');
   const [previewVideoUrls, setPreviewVideoUrls] = useState<Record<string, string>>({});
   const customMusicInputRef = useRef<HTMLInputElement | null>(null);
   const musicBeds = ROYALTY_FREE_AUDIO_LIBRARY.filter((a) => a.category === 'music_bed');
@@ -188,36 +214,69 @@ export const DemoProductionsDrawer: React.FC<DemoProductionsDrawerProps> = ({
     window.setTimeout(() => URL.revokeObjectURL(url), 4000);
   };
 
-  const savedCount = DEMO_PRODUCTIONS.filter((d) => Boolean(vaultMeta[d.id])).length;
+  const savedCount = items.filter((d) => Boolean(vaultMeta[d.id])).length;
 
   return (
     <div className="space-y-3">
-      {/* Section Overview + Batch Export */}
+      {/* Section Overview + Send Studio Work Here + Batch Export */}
       <div className="rounded-xl bg-[#0a172b] border border-slate-700/80 p-3 space-y-2.5">
         <div className="flex items-start justify-between gap-2">
           <div className="min-w-0">
             <h3 className="text-xs font-extrabold text-white">
-              {isAr ? 'الأعمال التجريبية الجاهزة (3 حلقات)' : 'Demo Productions (3 Ready Episodes)'}
+              {isAr
+                ? `منصة الأعمال النهائية والإخراج (${items.length} أعمال)`
+                : `Final Productions & Export Hub (${items.length} Works)`}
             </h3>
             <p className="text-[11px] text-slate-300 mt-0.5 leading-relaxed">
               {isAr
-                ? 'ثلاثة أعمال متكاملة باستوديوهات ومقدمين مختلفين (90–120 ثانية لكل عمل) مع رسوم بيانية وإعلانات وخاتمة، متاحة للبث الحي أو التحميل بصيغة WebM.'
-                : 'Three distinct 90–120s shows with unique sets, hosts, charts, commercials & outros ready to watch or export as WebM.'}
+                ? 'المحطة الأخيرة لمراجعة كل عمل وتعديل مقدميه ومحتواه وديكوره قبل توليد ملف WebM النهائي ومشاهدته وتحميله، بدءاً من أول 3 أعمال منجزة.'
+                : 'Your final output hub to inspect & refine presenters, script, and studio before rendering, watching, and downloading final WebM files.'}
             </p>
           </div>
           <span className="text-[11px] font-bold text-slate-300 whitespace-nowrap shrink-0">
-            {savedCount}/3 {isAr ? 'ملف محفوظ' : 'saved'}
+            {savedCount}/{items.length} {isAr ? 'ملف محفوظ' : 'saved'}
           </span>
         </div>
+
+        {/* Add Current Studio Work to Final Hub */}
+        {onAddCurrentStudioToFinal && (
+          <div className="rounded-lg bg-[#06101f] border border-slate-700/80 p-2 space-y-1.5">
+            <div className="text-[10px] font-bold text-slate-200">
+              {isAr
+                ? 'إرسال الحلقة أو المشروع المفتوح حالياً بالاستوديو إلى هنا:'
+                : 'Send Current Studio Session to Final Productions:'}
+            </div>
+            <div className="flex items-center gap-1.5">
+              <input
+                type="text"
+                value={newProdTitle}
+                onChange={(e) => setNewProdTitle(e.target.value)}
+                placeholder={isAr ? 'اسم العمل النهائي (اختياري)...' : 'Production title (optional)...'}
+                className="flex-1 min-w-0 px-2.5 py-1.5 rounded-lg bg-[#040a14] border border-slate-700 text-[11px] text-white"
+              />
+              <button
+                type="button"
+                onClick={() => {
+                  onAddCurrentStudioToFinal(newProdTitle.trim() || undefined);
+                  setNewProdTitle('');
+                }}
+                className="px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-extrabold flex items-center gap-1 shrink-0 whitespace-nowrap"
+              >
+                <Plus className="w-3.5 h-3.5 shrink-0" />
+                <span>{isAr ? 'اعتماد وإضافة' : 'Add Work'}</span>
+              </button>
+            </div>
+          </div>
+        )}
 
         <div className="text-[10px] text-slate-400 leading-relaxed bg-[#060f1d] border border-slate-800 rounded-lg p-2">
           {isAr ? (
             <>
-              الموسيقى التصويرية والمؤثرات الصوتية وفواصل الإعلانات تُسجَّل فعلياً داخل ملف <span className="text-sky-300 font-bold">WebM</span>، بينما يظهر صوت نطق المتصفح أثناء العرض الحي وترتبط ترجمة الحوار المتزامنة على الشاشة. التخزين المحلي: {quota.supported ? `${quota.usedMb} / ${quota.quotaMb} MB` : 'متاح في IndexedDB'}.
+              التخزين المحلي للفيديوهات: {quota.supported ? `${quota.usedMb} / ${quota.quotaMb} MB` : 'متاح في IndexedDB'} · اضغط على أزرار المراجعة في أي بطاقة لتبديل المذيعين أو تعديل الحوار أو الاستوديو قبل التوليد.
             </>
           ) : (
             <>
-              Studio music beds, auto-ducking & stings mix directly into downloadable <span className="text-sky-300 font-bold">WebM</span> exports; synced captions remain visible across both live playback and exports. Storage: {quota.supported ? `${quota.usedMb} / ${quota.quotaMb} MB` : 'IndexedDB ready'}.
+              Local WebM vault: {quota.supported ? `${quota.usedMb} / ${quota.quotaMb} MB` : 'IndexedDB ready'} · Use any card’s review tools to swap presenters, edit script, or adjust decor before rendering.
             </>
           )}
         </div>
@@ -230,7 +289,7 @@ export const DemoProductionsDrawer: React.FC<DemoProductionsDrawerProps> = ({
                 <span>
                   {isAr
                     ? `جارٍ تسجيل وحفظ العمل ${renderQueue.completedIds.length + 1} من ${renderQueue.totalCount}...`
-                    : `Rendering demo ${renderQueue.completedIds.length + 1} of ${renderQueue.totalCount}...`}
+                    : `Rendering work ${renderQueue.completedIds.length + 1} of ${renderQueue.totalCount}...`}
                 </span>
               </span>
               <span className="tabular-nums text-[11px]">{formatSecLabel(recordingSec, isAr)}</span>
@@ -244,20 +303,32 @@ export const DemoProductionsDrawer: React.FC<DemoProductionsDrawerProps> = ({
             </button>
           </div>
         ) : (
-          <button
-            type="button"
-            disabled={isRecording}
-            onClick={onRenderAllSequentially}
-            className="w-full py-2 px-3 rounded-xl text-xs font-extrabold text-slate-950 flex items-center justify-center gap-2 shadow disabled:opacity-50 whitespace-nowrap"
-            style={{ backgroundColor: accentHex }}
-          >
-            <Clapperboard className="w-4 h-4 shrink-0" />
-            <span>
-              {isAr
-                ? 'توليد وحفظ الفيديوهات الثلاثة تباعاً (.webm)'
-                : 'Render & Save All 3 WebM Videos'}
-            </span>
-          </button>
+          <div className="space-y-1.5">
+            <button
+              type="button"
+              disabled={isRecording}
+              onClick={onRenderAllSequentially}
+              className="w-full py-2 px-3 rounded-xl text-xs font-extrabold text-slate-950 flex items-center justify-center gap-2 shadow disabled:opacity-50 whitespace-nowrap"
+              style={{ backgroundColor: accentHex }}
+            >
+              <Clapperboard className="w-4 h-4 shrink-0" />
+              <span>
+                {isAr
+                  ? `توليد وحفظ جميع الأعمال (${items.length}) تباعاً (.webm)`
+                  : `Render & Save All ${items.length} WebM Videos`}
+              </span>
+            </button>
+            {onResetStarterProductions && (
+              <button
+                type="button"
+                onClick={onResetStarterProductions}
+                className="w-full py-1 text-[10px] font-bold text-slate-400 hover:text-slate-200 flex items-center justify-center gap-1"
+              >
+                <RotateCcw className="w-3 h-3" />
+                <span>{isAr ? 'استعادة الإعدادات الافتراضية للأعمال الثلاثة الأولى' : 'Reset first 3 starter works to defaults'}</span>
+              </button>
+            )}
+          </div>
         )}
       </div>
 
@@ -322,7 +393,6 @@ export const DemoProductionsDrawer: React.FC<DemoProductionsDrawerProps> = ({
           />
         </div>
 
-        {/* Active Custom MP3 indicator OR Calm Track Selector */}
         {customBgMusicName ? (
           <div className="flex items-center justify-between gap-2 rounded-lg bg-amber-500/10 border border-amber-400/40 px-2.5 py-1.5 text-[11px] text-amber-200">
             <span className="truncate font-bold">
@@ -355,7 +425,6 @@ export const DemoProductionsDrawer: React.FC<DemoProductionsDrawerProps> = ({
           </label>
         )}
 
-        {/* Background Music & SFX Volume Sliders */}
         <div className="grid grid-cols-2 gap-2.5 pt-0.5">
           <label className="block text-[10px] text-slate-300">
             <div className="flex items-center justify-between mb-1">
@@ -393,7 +462,6 @@ export const DemoProductionsDrawer: React.FC<DemoProductionsDrawerProps> = ({
           </label>
         </div>
 
-        {/* Auto-Hide Lower-Third & Sponsor during Spoken Captions */}
         <label className="flex items-center justify-between gap-2 rounded-lg bg-[#060f1d] border border-slate-800 px-2.5 py-2 cursor-pointer">
           <span className="text-[11px] font-bold text-slate-200 leading-snug">
             {isAr
@@ -409,8 +477,8 @@ export const DemoProductionsDrawer: React.FC<DemoProductionsDrawerProps> = ({
         </label>
       </div>
 
-      {/* The 3 Ready Productions */}
-      {DEMO_PRODUCTIONS.map((demo) => {
+      {/* Final Productions Cards */}
+      {items.map((demo) => {
         const timing = computeDemoDurationBreakdown(demo, 1.0);
         const savedMeta = vaultMeta[demo.id];
         const previewUrl = previewVideoUrls[demo.id];
@@ -418,6 +486,7 @@ export const DemoProductionsDrawer: React.FC<DemoProductionsDrawerProps> = ({
         const isThisLive = isCurrentActive && isPlaying;
         const isThisRecording = isCurrentActive && isRecording;
         const isExpanded = expandedScenesId === demo.id;
+        const isQuickEditing = quickEditId === demo.id;
 
         const castNames = [
           getAnchorPersona(demo.slotA.personaId),
@@ -439,13 +508,25 @@ export const DemoProductionsDrawer: React.FC<DemoProductionsDrawerProps> = ({
               <div className="flex items-start justify-between gap-2">
                 <div className="text-xs font-extrabold text-white leading-snug">
                   <span style={{ color: demo.accentHex }} className="me-1.5">
-                    0{demo.order}.
+                    {String(demo.order).padStart(2, '0')}.
                   </span>
                   {isAr ? demo.titleAr : demo.titleEn}
                 </div>
-                <span className="text-[11px] font-bold text-slate-300 tabular-nums whitespace-nowrap shrink-0">
-                  {formatSecLabel(timing.totalSec, isAr)}
-                </span>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <span className="text-[11px] font-bold text-slate-300 tabular-nums whitespace-nowrap">
+                    {formatSecLabel(timing.totalSec, isAr)}
+                  </span>
+                  {demo.isCustom && onDeleteCustomProduction && (
+                    <button
+                      type="button"
+                      onClick={() => onDeleteCustomProduction(demo.id)}
+                      title={isAr ? 'حذف هذا العمل من القائمة' : 'Delete custom work'}
+                      className="p-1 rounded bg-slate-800 hover:bg-rose-900/70 text-slate-400 hover:text-rose-200"
+                    >
+                      <Trash2 className="w-3 h-3" />
+                    </button>
+                  )}
+                </div>
               </div>
 
               <div className="text-[11px] text-slate-300 leading-relaxed">
@@ -459,17 +540,228 @@ export const DemoProductionsDrawer: React.FC<DemoProductionsDrawerProps> = ({
                 </div>
                 <div>
                   <span className="text-slate-300 font-bold">{isAr ? 'المقدمون:' : 'Cast:'}</span>{' '}
-                  {castNames.join(' · ')} ·{' '}
-                  {isAr ? 'أيدي طبيعية بدون ورق أو أقلام' : 'Zero held props'}
+                  {castNames.join(' · ')}
                 </div>
                 <div>
                   <span className="text-slate-300 font-bold">{isAr ? 'الهيكل:' : 'Structure:'}</span>{' '}
                   {timing.sceneCount} {isAr ? 'مشاهد' : 'scenes'} ·{' '}
-                  {demo.graphicsCues.length} {isAr ? 'رسوم بيانية' : 'graphics'} ·{' '}
-                  {isAr ? 'إعلان 4B + إعلان لمبادا + خاتمة' : '4B & Lambada ads + Outro'}
+                  {demo.graphicsCues.length} {isAr ? 'رسوم بيانية' : 'graphics'}
                 </div>
               </div>
             </div>
+
+            {/* Pre-Render Review & Studio/Cast/Script Jump Controls */}
+            {onLoadProductionForReview && (
+              <div className="rounded-lg bg-[#050d18] border border-slate-800 p-2 space-y-1.5">
+                <div className="flex items-center justify-between gap-2 text-[10px] font-bold text-slate-300">
+                  <span>{isAr ? 'مراجعة وتعديل قبل التوليد:' : 'Inspect & Edit Before Rendering:'}</span>
+                  {onUpdateProductionInline && (
+                    <button
+                      type="button"
+                      onClick={() => setQuickEditId(isQuickEditing ? null : demo.id)}
+                      className={`px-2 py-0.5 rounded text-[10px] font-bold flex items-center gap-1 ${
+                        isQuickEditing
+                          ? 'bg-sky-500 text-slate-950'
+                          : 'bg-slate-800 hover:bg-slate-700 text-sky-300'
+                      }`}
+                    >
+                      <Edit3 className="w-3 h-3" />
+                      <span>{isAr ? (isQuickEditing ? 'إغلاق التعديل السريع' : 'تعديل سريع هنا') : 'Quick Edit Here'}</span>
+                    </button>
+                  )}
+                </div>
+
+                <div className="grid grid-cols-4 gap-1">
+                  <button
+                    type="button"
+                    disabled={isRecording}
+                    onClick={() => onLoadProductionForReview(demo, 'anchors')}
+                    className="py-1.5 px-1 rounded-md bg-slate-800/90 hover:bg-slate-700 text-[10px] font-bold text-slate-100 flex items-center justify-center gap-1 whitespace-nowrap disabled:opacity-50"
+                  >
+                    <Users className="w-3 h-3 text-amber-300 shrink-0" />
+                    <span>{isAr ? 'الأشخاص' : 'Hosts'}</span>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={isRecording}
+                    onClick={() => onLoadProductionForReview(demo, 'script')}
+                    className="py-1.5 px-1 rounded-md bg-slate-800/90 hover:bg-slate-700 text-[10px] font-bold text-slate-100 flex items-center justify-center gap-1 whitespace-nowrap disabled:opacity-50"
+                  >
+                    <Film className="w-3 h-3 text-sky-300 shrink-0" />
+                    <span>{isAr ? 'المحتوى' : 'Script'}</span>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={isRecording}
+                    onClick={() => onLoadProductionForReview(demo, 'studio')}
+                    className="py-1.5 px-1 rounded-md bg-slate-800/90 hover:bg-slate-700 text-[10px] font-bold text-slate-100 flex items-center justify-center gap-1 whitespace-nowrap disabled:opacity-50"
+                  >
+                    <Layers className="w-3 h-3 text-emerald-300 shrink-0" />
+                    <span>{isAr ? 'الديكور' : 'Decor'}</span>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={isRecording}
+                    onClick={() => onLoadProductionForReview(demo, null)}
+                    className="py-1.5 px-1 rounded-md bg-slate-800/90 hover:bg-slate-700 text-[10px] font-bold text-slate-100 flex items-center justify-center gap-1 whitespace-nowrap disabled:opacity-50"
+                  >
+                    <Eye className="w-3 h-3 text-slate-200 shrink-0" />
+                    <span>{isAr ? 'المسرح' : 'Stage'}</span>
+                  </button>
+                </div>
+
+                {isCurrentActive && onSaveStageEditsBackToProduction && (
+                  <button
+                    type="button"
+                    onClick={() => onSaveStageEditsBackToProduction(demo.id)}
+                    className="w-full py-1.5 px-2 rounded-md bg-emerald-950/70 hover:bg-emerald-900/80 border border-emerald-500/50 text-[11px] font-extrabold text-emerald-200 flex items-center justify-center gap-1.5"
+                  >
+                    <Save className="w-3.5 h-3.5 shrink-0" />
+                    <span>{isAr ? 'حفظ تعديلات الاستوديو المفتوحة داخل هذا العمل' : 'Commit Current Studio Edits to This Work'}</span>
+                  </button>
+                )}
+              </div>
+            )}
+
+            {/* Quick Inline Cast & Content Editor right before re-render */}
+            {isQuickEditing && onUpdateProductionInline && (
+              <div className="rounded-lg bg-[#050d18] border border-sky-500/45 p-2.5 space-y-2 text-[10px]">
+                <label className="block space-y-1">
+                  <span className="text-slate-300 font-bold">{isAr ? 'عنوان العمل:' : 'Work Title:'}</span>
+                  <input
+                    type="text"
+                    value={isAr ? demo.titleAr : demo.titleEn}
+                    onChange={(e) =>
+                      onUpdateProductionInline(
+                        demo.id,
+                        isAr ? { titleAr: e.target.value } : { titleEn: e.target.value },
+                      )
+                    }
+                    className="w-full px-2 py-1 rounded bg-slate-900 border border-slate-700 text-[11px] font-bold text-white"
+                  />
+                </label>
+
+                <div className="grid grid-cols-1 gap-1.5">
+                  <label className="block space-y-0.5">
+                    <span className="text-slate-300 font-bold">{isAr ? 'المذيع الرئيسي (أ):' : 'Host A:'}</span>
+                    <select
+                      value={demo.slotA.personaId}
+                      onChange={(e) => {
+                        const p = getAnchorPersona(e.target.value);
+                        onUpdateProductionInline(demo.id, {
+                          slotA: { personaId: p.id, smileLevel: p.smileBaseline },
+                        });
+                      }}
+                      className="w-full px-2 py-1 rounded bg-slate-900 border border-slate-700 text-[11px] text-white"
+                    >
+                      {ANCHOR_PERSONAS.map((p) => (
+                        <option key={p.id} value={p.id}>
+                          {isAr ? `${p.nameAr} — ${p.roleAr}` : `${p.nameEn} — ${p.roleEn}`}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+
+                  <label className="block space-y-0.5">
+                    <span className="text-slate-300 font-bold">{isAr ? 'المقدم المشارك (ب):' : 'Host B:'}</span>
+                    <select
+                      value={demo.slotB.personaId}
+                      onChange={(e) => {
+                        const p = getAnchorPersona(e.target.value);
+                        onUpdateProductionInline(demo.id, {
+                          slotB: { personaId: p.id, smileLevel: p.smileBaseline },
+                        });
+                      }}
+                      className="w-full px-2 py-1 rounded bg-slate-900 border border-slate-700 text-[11px] text-white"
+                    >
+                      {ANCHOR_PERSONAS.map((p) => (
+                        <option key={p.id} value={p.id}>
+                          {isAr ? `${p.nameAr} — ${p.roleAr}` : `${p.nameEn} — ${p.roleEn}`}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+
+                  <label className="block space-y-0.5">
+                    <span className="text-slate-300 font-bold">{isAr ? 'المقدم الثالث (ج — اختياري):' : 'Guest / Host C (Optional):'}</span>
+                    <select
+                      value={demo.slotC?.personaId ?? ''}
+                      onChange={(e) => {
+                        if (!e.target.value) {
+                          onUpdateProductionInline(demo.id, { slotC: null });
+                        } else {
+                          const p = getAnchorPersona(e.target.value);
+                          onUpdateProductionInline(demo.id, {
+                            slotC: { personaId: p.id, smileLevel: p.smileBaseline },
+                          });
+                        }
+                      }}
+                      className="w-full px-2 py-1 rounded bg-slate-900 border border-slate-700 text-[11px] text-white"
+                    >
+                      <option value="">{isAr ? '— بدون مقدم ثالث (مذيعان فقط) —' : '— None (2 Hosts Only) —'}</option>
+                      {ANCHOR_PERSONAS.map((p) => (
+                        <option key={p.id} value={p.id}>
+                          {isAr ? `${p.nameAr} — ${p.roleAr}` : `${p.nameEn} — ${p.roleEn}`}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                </div>
+
+                {/* Inline Content Preview & Dialogue Quick Edit */}
+                <div className="space-y-1.5 pt-1 border-t border-slate-800">
+                  <div className="flex items-center justify-between text-slate-300 font-bold">
+                    <span>{isAr ? `محتوى الحوار والمشاهد (${demo.segments.length}):` : `Scenes & Dialogue (${demo.segments.length}):`}</span>
+                    <button
+                      type="button"
+                      onClick={() => setQuickEditId(null)}
+                      className="text-emerald-300 flex items-center gap-0.5"
+                    >
+                      <Check className="w-3 h-3" />
+                      <span>{isAr ? 'تم' : 'Done'}</span>
+                    </button>
+                  </div>
+                  <div className="max-h-48 overflow-y-auto space-y-1.5 pe-1">
+                    {demo.segments.map((seg, sIdx) => (
+                      <div key={seg.id} className="rounded bg-slate-900/90 border border-slate-800 p-1.5 space-y-1">
+                        <input
+                          type="text"
+                          value={seg.headline}
+                          onChange={(e) => {
+                            const nextSegs = demo.segments.map((s) =>
+                              s.id === seg.id ? { ...s, headline: e.target.value } : s,
+                            );
+                            onUpdateProductionInline(demo.id, { segments: nextSegs });
+                          }}
+                          className="w-full px-1.5 py-0.5 rounded bg-[#040a14] border border-slate-700 text-[10px] font-bold text-amber-200"
+                          placeholder={`${sIdx + 1}`}
+                        />
+                        {seg.beats[0] && (
+                          <textarea
+                            rows={2}
+                            value={seg.beats[0].text}
+                            onChange={(e) => {
+                              const nextSegs = demo.segments.map((s) =>
+                                s.id === seg.id
+                                  ? {
+                                      ...s,
+                                      beats: s.beats.map((b, bi) =>
+                                        bi === 0 ? { ...b, text: e.target.value } : b,
+                                      ),
+                                    }
+                                  : s,
+                              );
+                              onUpdateProductionInline(demo.id, { segments: nextSegs });
+                            }}
+                            className="w-full px-1.5 py-1 rounded bg-[#040a14] border border-slate-800 text-[10px] text-slate-200 resize-none leading-relaxed"
+                          />
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            )}
 
             {/* Primary Live & Capture Actions */}
             <div className="grid grid-cols-2 gap-1.5">

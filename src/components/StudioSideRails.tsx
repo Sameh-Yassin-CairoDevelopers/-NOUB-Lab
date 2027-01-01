@@ -405,11 +405,18 @@ export interface StudioSideRailsProps {
   spatialPlaceMode?: boolean;
   spatialPlaceTargetId?: string | null;
   onToggleSpatialPlace?: (itemId: string | null) => void;
-  // Three Ready Demo Productions + Persistent Video Vault
+  // Final Productions Hub + Persistent Video Vault
+  finalProductions?: DemoProductionSpec[];
   activeDemoId?: string | null;
   demoVaultMeta?: Record<string, StoredDemoVideoMeta>;
   demoRenderQueue?: DemoRenderQueueState;
   onWatchDemoLive?: (demo: DemoProductionSpec) => void;
+  onLoadProductionForReview?: (demo: DemoProductionSpec, targetDrawer?: ActiveDrawerId | null) => void;
+  onUpdateProductionInline?: (prodId: string, patch: Partial<DemoProductionSpec>) => void;
+  onAddCurrentStudioToFinalProductions?: (customTitle?: string) => void;
+  onSaveStageEditsBackToProduction?: (prodId: string) => void;
+  onDeleteCustomProduction?: (prodId: string) => void;
+  onResetStarterProductions?: () => void;
   onRenderDemoToVault?: (demo: DemoProductionSpec) => void;
   onRenderAllDemosSequentially?: () => void;
   onCancelDemoQueue?: () => void;
@@ -667,7 +674,7 @@ export const StudioSideRails: React.FC<StudioSideRailsProps> = (props) => {
           side="right"
           accentHex={show.accentHex}
           active={activeDrawer === 'demos'}
-          label={isAr ? 'الأعمال التجريبية (3 فيديوهات)' : 'Demo Productions (3 Videos)'}
+          label={isAr ? 'الأعمال النهائية والإخراج' : 'Final Productions & Export'}
           icon={<Clapperboard className="w-5 h-5" />}
           onClick={() => onToggleDrawer('demos')}
         />
@@ -854,7 +861,7 @@ export const StudioSideRails: React.FC<StudioSideRailsProps> = (props) => {
                 style={{ backgroundColor: show.accentHex }}
               />
               <h2 className="text-sm font-extrabold text-white truncate">
-                {activeDrawer === 'demos' && (isAr ? 'الأعمال التجريبية — 3 فيديوهات' : 'Demo Productions — 3 Ready Videos')}
+                {activeDrawer === 'demos' && (isAr ? 'الأعمال النهائية ومنطقة الإخراج' : 'Final Productions & Export Hub')}
                 {activeDrawer === 'projects' && (isAr ? 'المشاريع والبرامج والحلقات' : 'Projects, Programs & Episodes')}
                 {activeDrawer === 'production' && (isAr ? 'محرك الإنتاج والإخراج' : 'Production & Direction Engine')}
                 {activeDrawer === 'identity' && (isAr ? 'هوية البرنامج و DNA الشخصية' : 'Program Identity & Character DNA')}
@@ -2984,11 +2991,12 @@ export const StudioSideRails: React.FC<StudioSideRailsProps> = (props) => {
               </div>
             )}
 
-            {/* ================= TAB: THREE READY DEMO PRODUCTIONS ================= */}
+            {/* ================= TAB: FINAL PRODUCTIONS & EXPORT HUB ================= */}
             {activeDrawer === 'demos' && (
               <DemoProductionsDrawer
                 lang={lang}
                 accentHex={show.accentHex}
+                productions={props.finalProductions}
                 activeDemoId={props.activeDemoId ?? null}
                 isPlaying={isPlaying}
                 isRecording={isRecording}
@@ -2999,11 +3007,17 @@ export const StudioSideRails: React.FC<StudioSideRailsProps> = (props) => {
                     active: false,
                     currentDemoId: null,
                     completedIds: [],
-                    totalCount: 3,
+                    totalCount: props.finalProductions?.length ?? 3,
                     elapsedSec: 0,
                   }
                 }
                 onWatchLive={(demo) => props.onWatchDemoLive?.(demo)}
+                onLoadProductionForReview={props.onLoadProductionForReview}
+                onUpdateProductionInline={props.onUpdateProductionInline}
+                onAddCurrentStudioToFinal={props.onAddCurrentStudioToFinalProductions}
+                onSaveStageEditsBackToProduction={props.onSaveStageEditsBackToProduction}
+                onDeleteCustomProduction={props.onDeleteCustomProduction}
+                onResetStarterProductions={props.onResetStarterProductions}
                 onRenderAndSaveWebm={(demo) => props.onRenderDemoToVault?.(demo)}
                 onRenderAllSequentially={() => props.onRenderAllDemosSequentially?.()}
                 onCancelQueue={() => props.onCancelDemoQueue?.()}

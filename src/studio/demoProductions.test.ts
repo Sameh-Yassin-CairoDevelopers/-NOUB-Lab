@@ -4,12 +4,16 @@ import {
   DEMO_PRODUCTIONS,
   cloneDemoSpec,
   computeDemoDurationBreakdown,
+  createProductionFromStudioSnapshot,
+  loadFinalProductions,
+  resetStarterProductions,
 } from './demoProductions.ts';
-import { getCameraShotForSet } from './showCatalog.ts';
+import { getCameraShotForSet, getShowTheme } from './showCatalog.ts';
 import {
   ROYALTY_FREE_AUDIO_LIBRARY,
   audioStudioRuntime,
 } from './audioStudio.ts';
+import { ANCHOR_GESTURES } from './anchorGestures.ts';
 
 test('DEMO_PRODUCTIONS provides 3 complete, distinct 90-120s productions', () => {
   assert.equal(DEMO_PRODUCTIONS.length, 3);
@@ -106,4 +110,48 @@ test('audio library music beds are long-form (>= 120s) and expose live volume/mu
   audioStudioRuntime.setSfxVolume(0.31);
   assert.equal(audioStudioRuntime.getSfxVolume(), 0.31);
   audioStudioRuntime.stopCategory('all_music');
+});
+
+test('Final Productions Hub helpers seed starter works, build custom snapshots, and reset cleanly', () => {
+  const initial = loadFinalProductions();
+  assert.equal(initial.length, 3);
+
+  const show = getShowTheme('tech');
+  const custom = createProductionFromStudioSnapshot({
+    titleAr: 'حلقة خاصة جديدة',
+    show,
+    studioPreview: 'none',
+    activeSetId: initial[0].activeSetId,
+    decorState: initial[0].decorState,
+    slotA: initial[0].slotA,
+    slotB: initial[0].slotB,
+    slotC: initial[0].slotC,
+    allowHeldProps: false,
+    bgMusicAssetId: 'noub_calm_knowledge_bed',
+    overlay: initial[0].overlay,
+    segments: initial[0].segments,
+    graphicsCues: initial[0].graphicsCues,
+    order: 4,
+  });
+
+  assert.equal(custom.isCustom, true);
+  assert.equal(custom.titleAr, 'حلقة خاصة جديدة');
+  assert.equal(custom.order, 4);
+
+  const editedStarter = { ...cloneDemoSpec(initial[0]), titleAr: 'عنوان معدل' };
+  const reset = resetStarterProductions([editedStarter, custom]);
+  assert.equal(reset.length, 4);
+  assert.equal(reset[0].titleAr, DEMO_PRODUCTIONS[0].titleAr);
+  assert.equal(reset[3].id, custom.id);
+});
+
+test('Grounded non-prop anchor gestures avoid high mid-air arm poses', () => {
+  const nonPropSpeaking = ANCHOR_GESTURES.filter(
+    (g) => g.speakingOnly && g.paperLift === 0 && g.penWrite === 0,
+  );
+  assert.ok(nonPropSpeaking.length >= 25);
+  for (const g of nonPropSpeaking) {
+    assert.ok(g.upperX >= -0.36, `${g.id} upperX=${g.upperX} must stay grounded near desk height`);
+    assert.ok(g.upperZ <= -0.70, `${g.id} upperZ=${g.upperZ} must keep elbows naturally tucked`);
+  }
 });

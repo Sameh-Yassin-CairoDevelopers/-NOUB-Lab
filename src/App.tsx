@@ -141,9 +141,13 @@ import {
 import { assetUrl } from './utils/assetUrl';
 import {
   DEMO_PRODUCTIONS,
+  createProductionFromStudioSnapshot,
   deleteDemoVideoFromVault,
   listDemoVideosMetaFromVault,
+  loadFinalProductions,
+  resetStarterProductions,
   saveDemoVideoToVault,
+  saveFinalProductions,
   type DemoProductionSpec,
   type StoredDemoVideoMeta,
 } from './studio/demoProductions';
@@ -201,13 +205,16 @@ export function App() {
   const [isMouthSpeaking, setIsMouthSpeaking] = useState(false);
   const [allowHeldProps, setAllowHeldProps] = useState(true);
   const [activeDemoId, setActiveDemoId] = useState<string | null>(null);
+  const [finalProductions, setFinalProductions] = useState<DemoProductionSpec[]>(() =>
+    loadFinalProductions(),
+  );
   const [customOutroTitle, setCustomOutroTitle] = useState<string | null>(null);
   const [demoVaultMeta, setDemoVaultMeta] = useState<Record<string, StoredDemoVideoMeta>>({});
   const [demoRenderQueue, setDemoRenderQueue] = useState<DemoRenderQueueState>({
     active: false,
     currentDemoId: null,
     completedIds: [],
-    totalCount: DEMO_PRODUCTIONS.length,
+    totalCount: finalProductions.length || DEMO_PRODUCTIONS.length,
     elapsedSec: 0,
   });
   const demoQueueAbortRef = useRef(false);
@@ -602,12 +609,12 @@ export function App() {
     return findActiveGraphicCue(graphicsCues, playbackElapsedSec);
   }, [previewCueId, graphicsCues, isPlaying, playbackElapsedSec]);
 
-  // Honor 3-anchor speaker slots & avoid fake mouth flapping when no real voice audio is emitted
+  // Honor 3-anchor speaker slots & keep mouth visemes, gestures, and partner listener reactions active across live voice + WebM export
   const activeSpeaker: AnchorSlot | null =
-    isPlaying && isMouthSpeaking && activeBeat ? activeBeat.speaker : null;
+    isPlaying && (isMouthSpeaking || isVocalizing) && activeBeat ? activeBeat.speaker : null;
 
   const activeSpeakerSlot: 'A' | 'B' | 'C' | null =
-    isPlaying && isMouthSpeaking && activeBeat
+    isPlaying && (isMouthSpeaking || isVocalizing) && activeBeat
       ? activeBeat.guestSlot === 'C' && slotC
         ? 'C'
         : activeBeat.speaker
@@ -1020,9 +1027,10 @@ export function App() {
       };
     };
 
-    // During silent mode or recording without browser audio muxed, advance captions cleanly with closed relaxed mouth
+    // During WebM capture (browser TTS isn't routed into MediaStream) or muted caption playback,
+    // still drive full lip-sync visemes, conversational gestures, and co-host listener reactions!
     if (!speechEnabled || (isRecording && !recordWithMic)) {
-      startLipSyncLoop(true, false);
+      startLipSyncLoop(true, true);
     } else {
       let pushCharProgress: ((p: number) => void) | undefined;
       let startedSpeech = false;
@@ -1053,7 +1061,7 @@ export function App() {
         onUnavailable: () => {
           if (cancelled || startedSpeech) return;
           startedSpeech = true;
-          startLipSyncLoop(true, false);
+          startLipSyncLoop(true, true);
         },
       });
     }
@@ -1427,25 +1435,215 @@ export function App() {
     [applyDemoSpecToStage, ensureAudioMixerConnected, isAr, notify, startEpisodeBgMusic],
   );
 
+  const commitFinalProductions = useCallback(
+    (updater: (prev: DemoProductionSpec[]) => DemoProductionSpec[]) => {
+      setFinalProductions((prev) => {
+        const next = updater(prev).map((p, idx) => ({ ...p, order: idx + 1 }));
+        saveFinalProductions(next);
+        return next;
+      });
+    },
+    [],
+  );
+
+  const handleLoadProductionForReview = useCallback(
+    (prod: DemoProductionSpec, openDrawer?: ActiveDrawerId | null) => {
+      applyDemoSpecToStage(prod);
+      if (openDrawer !== undefined) {
+        setActiveDrawer(openDrawer);
+      }
+      notify(
+        openDrawer === 'anchors'
+          ? isAr
+            ? `تم تحميل «${prod.titleAr}» لتغيير المذيعين`
+            : `Loaded "${prod.titleEn}" to edit hosts`
+          : openDrawer === 'script'
+            ? isAr
+              ? `تم تحميل «${prod.titleAr}» لتعديل المحتوى والحوار`
+              : `Loaded "${prod.titleEn}" to edit script`
+            : openDrawer === 'studio'
+              ? isAr
+                ? `تم تحميل «${prod.titleAr}» لتعديل الاستوديو والديكور`
+                : `Loaded "${prod.titleEn}" to edit studio`
+              : isAr
+                ? `تم فتح «${prod.titleAr}» على المسرح للمعاينة`
+                : `Loaded "${prod.titleEn}" onto stage for preview`,
+      );
+    },
+    [applyDemoSpecToStage, isAr, notify],
+  );
+
+  const handleUpdateProductionInline = useCallback(
+    (prodId: string, patch: Partial<DemoProductionSpec>) => {
+      commitFinalProductions((prev) =>
+        prev.map((p) =>
+          p.id === prodId
+            ? { ...p, ...patch, updatedAt: new Date().toISOString() }
+            : p,
+        ),
+      );
+      if (activeDemoId === prodId) {
+        if (patch.slotA) setSlotA({ ...patch.slotA });
+        if (patch.slotB) setSlotB({ ...patch.slotB });
+        if (patch.slotC !== undefined) setSlotC(patch.slotC ? { ...patch.slotC } : null);
+        if (patch.segments) {
+          setSegments(
+            patch.segments.map((s) => ({ ...s, beats: s.beats.map((b) => ({ ...b })) })),
+          );
+        }
+        if (patch.titleAr || patch.titleEn) {
+          setOverlay((prev) => ({
+            ...prev,
+            lowerThirdTitle: isAr ? (patch.titleAr ?? prev.lowerThirdTitle) : (patch.titleEn ?? prev.lowerThirdTitle),
+          }));
+        }
+      }
+    },
+    [activeDemoId, commitFinalProductions, isAr],
+  );
+
+  const handleAddCurrentStudioToFinalProductions = useCallback(
+    (customTitle?: string) => {
+      const created = createProductionFromStudioSnapshot({
+        titleAr: customTitle,
+        titleEn: customTitle,
+        show,
+        studioPreview,
+        activeSetId,
+        decorState,
+        slotA,
+        slotB,
+        slotC,
+        allowHeldProps,
+        bgMusicAssetId,
+        overlay,
+        segments,
+        graphicsCues,
+        outroTitleAr: customOutroTitle ?? undefined,
+        order: finalProductions.length + 1,
+      });
+      commitFinalProductions((prev) => [...prev, created]);
+      setActiveDemoId(created.id);
+      notify(
+        isAr
+          ? `تمت إضافة «${created.titleAr}» إلى منطقة الأعمال النهائية جاهزاً للمراجعة والإخراج`
+          : `Added "${created.titleEn}" to Final Productions Hub`,
+      );
+    },
+    [
+      activeSetId,
+      allowHeldProps,
+      bgMusicAssetId,
+      commitFinalProductions,
+      customOutroTitle,
+      decorState,
+      finalProductions.length,
+      graphicsCues,
+      isAr,
+      notify,
+      overlay,
+      segments,
+      show,
+      slotA,
+      slotB,
+      slotC,
+      studioPreview,
+    ],
+  );
+
+  const handleSaveStageEditsBackToProduction = useCallback(
+    (prodId: string) => {
+      commitFinalProductions((prev) =>
+        prev.map((p) => {
+          if (p.id !== prodId) return p;
+          return {
+            ...p,
+            updatedAt: new Date().toISOString(),
+            showId: show.id,
+            studioPreview,
+            activeSetId,
+            decorState: cloneDecorState(decorState),
+            slotA: { ...slotA },
+            slotB: { ...slotB },
+            slotC: slotC ? { ...slotC } : null,
+            allowHeldProps,
+            bgMusicAssetId,
+            accentHex: show.accentHex,
+            overlay: { ...overlay },
+            segments: segments.map((s) => ({ ...s, beats: s.beats.map((b) => ({ ...b })) })),
+            graphicsCues: graphicsCues.map((c) => ({
+              ...c,
+              bullets: c.bullets ? [...c.bullets] : undefined,
+              chartBars: c.chartBars ? c.chartBars.map((b) => ({ ...b })) : undefined,
+            })),
+          };
+        }),
+      );
+      notify(
+        isAr
+          ? 'تم حفظ تعديلات الاستوديو والمذيعين والمحتوى داخل هذا العمل النهائي'
+          : 'Saved studio, cast & script edits into this final production',
+      );
+    },
+    [
+      activeSetId,
+      allowHeldProps,
+      bgMusicAssetId,
+      commitFinalProductions,
+      decorState,
+      graphicsCues,
+      isAr,
+      notify,
+      overlay,
+      segments,
+      show.accentHex,
+      show.id,
+      slotA,
+      slotB,
+      slotC,
+      studioPreview,
+    ],
+  );
+
+  const handleDeleteCustomProduction = useCallback(
+    async (prodId: string) => {
+      await deleteDemoVideoFromVault(prodId);
+      setDemoVaultMeta((prev) => {
+        const next = { ...prev };
+        delete next[prodId];
+        return next;
+      });
+      commitFinalProductions((prev) => prev.filter((p) => p.id !== prodId));
+      if (activeDemoId === prodId) setActiveDemoId(null);
+      notify(isAr ? 'تم حذف العمل المخصص من القائمة' : 'Removed custom production');
+    },
+    [activeDemoId, commitFinalProductions, isAr, notify],
+  );
+
+  const handleResetStarterProductions = useCallback(() => {
+    setFinalProductions((prev) => resetStarterProductions(prev));
+    notify(isAr ? 'تمت استعادة الإعدادات الأصلية للأعمال الثلاثة الأولى' : 'Restored the 3 starter productions');
+  }, [isAr, notify]);
+
   const handleRenderAllDemosSequentially = useCallback(async () => {
-    if (isRecording || demoRenderQueue.active) return;
+    if (isRecording || demoRenderQueue.active || finalProductions.length === 0) return;
     demoQueueAbortRef.current = false;
     setDemoRenderQueue({
       active: true,
-      currentDemoId: DEMO_PRODUCTIONS[0]?.id ?? null,
+      currentDemoId: finalProductions[0]?.id ?? null,
       completedIds: [],
-      totalCount: DEMO_PRODUCTIONS.length,
+      totalCount: finalProductions.length,
       elapsedSec: 0,
     });
 
     const completed: string[] = [];
-    for (const demo of DEMO_PRODUCTIONS) {
+    for (const demo of finalProductions) {
       if (demoQueueAbortRef.current) break;
       setDemoRenderQueue({
         active: true,
         currentDemoId: demo.id,
         completedIds: [...completed],
-        totalCount: DEMO_PRODUCTIONS.length,
+        totalCount: finalProductions.length,
         elapsedSec: 0,
       });
       const ok = await handleRenderDemoToVault(demo);
@@ -1458,13 +1656,17 @@ export function App() {
       active: false,
       currentDemoId: null,
       completedIds: completed,
-      totalCount: DEMO_PRODUCTIONS.length,
+      totalCount: finalProductions.length,
       elapsedSec: 0,
     });
-    if (!demoQueueAbortRef.current && completed.length === DEMO_PRODUCTIONS.length) {
-      notify(isAr ? 'تم توليد وحفظ جميع الفيديوهات الثلاثة بنجاح!' : 'All 3 demo videos rendered & saved!');
+    if (!demoQueueAbortRef.current && completed.length === finalProductions.length) {
+      notify(
+        isAr
+          ? `تم توليد وحفظ جميع الأعمال (${completed.length}) بصيغة WebM بنجاح!`
+          : `All ${completed.length} productions rendered & saved!`,
+      );
     }
-  }, [isRecording, demoRenderQueue.active, handleRenderDemoToVault, isAr, notify]);
+  }, [isRecording, demoRenderQueue.active, finalProductions, handleRenderDemoToVault, isAr, notify]);
 
   const handleCancelDemoQueue = useCallback(() => {
     demoQueueAbortRef.current = true;
@@ -1475,7 +1677,7 @@ export function App() {
       viewportRef.current?.stopRecording();
     }
     setDemoRenderQueue((prev) => ({ ...prev, active: false, currentDemoId: null }));
-    notify(isAr ? 'تم إيقاف التسجيل المتتابع' : 'Cancelled batch demo rendering');
+    notify(isAr ? 'تم إيقاف التسجيل المتتابع' : 'Cancelled batch rendering');
   }, [isRecording, isAr, notify]);
 
   const handleDeleteDemoFromVault = useCallback(
@@ -1486,7 +1688,7 @@ export function App() {
         delete next[demoId];
         return next;
       });
-      notify(isAr ? 'تم حذف نسخة الفيديو المحفوظة' : 'Deleted stored demo WebM');
+      notify(isAr ? 'تم حذف نسخة الفيديو المحفوظة' : 'Deleted stored WebM');
     },
     [isAr, notify],
   );
@@ -2739,10 +2941,19 @@ export function App() {
               setSpatialPlaceTargetId(itemId);
             }
           }}
+          finalProductions={finalProductions}
           activeDemoId={activeDemoId}
           demoVaultMeta={demoVaultMeta}
           demoRenderQueue={demoRenderQueue}
           onWatchDemoLive={handleWatchDemoLive}
+          onLoadProductionForReview={handleLoadProductionForReview}
+          onUpdateProductionInline={handleUpdateProductionInline}
+          onAddCurrentStudioToFinalProductions={handleAddCurrentStudioToFinalProductions}
+          onSaveStageEditsBackToProduction={handleSaveStageEditsBackToProduction}
+          onDeleteCustomProduction={(id) => {
+            void handleDeleteCustomProduction(id);
+          }}
+          onResetStarterProductions={handleResetStarterProductions}
           onRenderDemoToVault={(demo) => {
             setActiveDrawer(null);
             void handleRenderDemoToVault(demo);

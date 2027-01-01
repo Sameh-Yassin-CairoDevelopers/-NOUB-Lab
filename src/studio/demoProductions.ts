@@ -4,6 +4,7 @@ import type {
   BroadcastOverlayState,
   BroadcastSegment,
   GraphicCue,
+  ShowTheme,
   ShowThemeId,
   StudioConceptPreviewId,
   StudioDecorState,
@@ -15,8 +16,10 @@ import { compileProductionTimeline } from './productionEngine';
 import { assetUrl } from '../utils/assetUrl';
 
 export interface DemoProductionSpec {
-  id: 'demo_transport' | 'demo_tech' | 'demo_economy';
-  order: 1 | 2 | 3;
+  id: string;
+  order: number;
+  isCustom?: boolean;
+  updatedAt?: string;
   titleAr: string;
   titleEn: string;
   categoryAr: string;
@@ -32,7 +35,7 @@ export interface DemoProductionSpec {
   slotA: AnchorSlotConfig;
   slotB: AnchorSlotConfig;
   slotC: AnchorSlotConfig | null;
-  allowHeldProps: false;
+  allowHeldProps: boolean;
   bgMusicAssetId: string;
   accentHex: string;
   overlay: BroadcastOverlayState;
@@ -851,6 +854,143 @@ export function cloneDemoSpec(spec: DemoProductionSpec): DemoProductionSpec {
       chartBars: c.chartBars ? c.chartBars.map((bar) => ({ ...bar })) : undefined,
     })),
   };
+}
+
+const FINAL_PRODUCTIONS_STORAGE_KEY = 'noub_final_productions_v1';
+
+export function loadFinalProductions(): DemoProductionSpec[] {
+  const starter = DEMO_PRODUCTIONS.map(cloneDemoSpec);
+  if (typeof localStorage === 'undefined') return starter;
+  try {
+    const raw = localStorage.getItem(FINAL_PRODUCTIONS_STORAGE_KEY);
+    if (!raw) return starter;
+    const parsed = JSON.parse(raw) as unknown;
+    if (!Array.isArray(parsed) || parsed.length === 0) return starter;
+    const valid = parsed.filter(
+      (item): item is DemoProductionSpec =>
+        Boolean(item) &&
+        typeof (item as DemoProductionSpec).id === 'string' &&
+        Array.isArray((item as DemoProductionSpec).segments) &&
+        Boolean((item as DemoProductionSpec).slotA) &&
+        Boolean((item as DemoProductionSpec).slotB),
+    );
+    if (valid.length === 0) return starter;
+    const byId = new Map(valid.map((p) => [p.id, p]));
+    // Ensure canonical 3 starters are always present (preserving user edits) plus all custom works
+    const merged: DemoProductionSpec[] = starter.map((s) =>
+      byId.has(s.id) ? cloneDemoSpec(byId.get(s.id)!) : s,
+    );
+    const starterIds = new Set(starter.map((s) => s.id));
+    for (const p of valid) {
+      if (!starterIds.has(p.id)) {
+        merged.push(cloneDemoSpec(p));
+      }
+    }
+    return merged.map((p, idx) => ({ ...p, order: idx + 1 }));
+  } catch {
+    return starter;
+  }
+}
+
+export function saveFinalProductions(list: DemoProductionSpec[]): void {
+  if (typeof localStorage === 'undefined') return;
+  try {
+    localStorage.setItem(FINAL_PRODUCTIONS_STORAGE_KEY, JSON.stringify(list));
+  } catch {
+    // ignore storage quota failure on config list
+  }
+}
+
+export function resetStarterProductions(currentList: DemoProductionSpec[]): DemoProductionSpec[] {
+  const starter = DEMO_PRODUCTIONS.map(cloneDemoSpec);
+  const starterIds = new Set(starter.map((s) => s.id));
+  const customOnly = currentList.filter((p) => !starterIds.has(p.id)).map(cloneDemoSpec);
+  const merged = [...starter, ...customOnly].map((p, idx) => ({ ...p, order: idx + 1 }));
+  saveFinalProductions(merged);
+  return merged;
+}
+
+export function createProductionFromStudioSnapshot(input: {
+  titleAr?: string;
+  titleEn?: string;
+  summaryAr?: string;
+  summaryEn?: string;
+  show: ShowTheme;
+  studioPreview: StudioConceptPreviewId;
+  activeSetId: ActiveStudioSetId;
+  decorState: StudioDecorState;
+  slotA: AnchorSlotConfig;
+  slotB: AnchorSlotConfig;
+  slotC: AnchorSlotConfig | null;
+  allowHeldProps: boolean;
+  bgMusicAssetId: string;
+  overlay: BroadcastOverlayState;
+  segments: BroadcastSegment[];
+  graphicsCues: GraphicCue[];
+  outroTitleAr?: string;
+  outroTitleEn?: string;
+  order?: number;
+}): DemoProductionSpec {
+  const cleanTitleAr =
+    input.titleAr?.trim() ||
+    input.overlay.lowerThirdTitle?.trim() ||
+    input.segments[0]?.headline?.trim() ||
+    input.show.nameAr;
+  const cleanTitleEn =
+    input.titleEn?.trim() ||
+    input.overlay.lowerThirdTitle?.trim() ||
+    input.show.nameEn;
+
+  const setLabelAr =
+    input.studioPreview === 'daylight_loft'
+      ? 'استوديو التحرير النهاري'
+      : input.studioPreview === 'brand_demo_stage'
+        ? 'منصة المنتجات والإعلانات'
+        : input.studioPreview === 'extended_stage'
+          ? 'الاستوديو الممتد الواسع'
+          : input.show.nameAr;
+  const setLabelEn =
+    input.studioPreview === 'daylight_loft'
+      ? 'Daylight Editorial Loft'
+      : input.studioPreview === 'brand_demo_stage'
+        ? 'Brand & Demo Stage'
+        : input.studioPreview === 'extended_stage'
+          ? 'Extended Production Stage'
+          : input.show.nameEn;
+
+  return cloneDemoSpec({
+    id: `prod_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+    order: input.order ?? 4,
+    isCustom: true,
+    updatedAt: new Date().toISOString(),
+    titleAr: cleanTitleAr,
+    titleEn: cleanTitleEn,
+    categoryAr: `${input.segments.length} مشاهد · عمل استوديو خاص`,
+    categoryEn: `${input.segments.length} Scenes · Custom Studio Show`,
+    summaryAr:
+      input.summaryAr?.trim() ||
+      `عمل منتج داخل NOUB Studio يضم ${input.segments.length} مشاهد وحوارات قابلة للمعاينة والتعديل قبل التوليد.`,
+    summaryEn:
+      input.summaryEn?.trim() ||
+      `Custom NOUB Studio production with ${input.segments.length} scenes ready for review and WebM export.`,
+    studioLabelAr: setLabelAr,
+    studioLabelEn: setLabelEn,
+    showId: input.show.id,
+    studioPreview: input.studioPreview,
+    activeSetId: input.activeSetId,
+    decorState: cloneDecorState(input.decorState),
+    slotA: { ...input.slotA },
+    slotB: { ...input.slotB },
+    slotC: input.slotC ? { ...input.slotC } : null,
+    allowHeldProps: input.allowHeldProps,
+    bgMusicAssetId: input.bgMusicAssetId,
+    accentHex: input.show.accentHex,
+    overlay: { ...input.overlay },
+    segments: input.segments,
+    graphicsCues: input.graphicsCues,
+    outroTitleAr: input.outroTitleAr ?? `شكراً لمتابعتكم: ${cleanTitleAr}`,
+    outroTitleEn: input.outroTitleEn ?? `Thank you for watching: ${cleanTitleEn}`,
+  });
 }
 
 // =============================================================================
