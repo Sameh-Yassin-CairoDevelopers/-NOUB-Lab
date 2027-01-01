@@ -42,8 +42,36 @@
       })();
     </script>
   </head>
-  <body class="overflow-hidden select-none">
-    <div id="root"></div>
-    <script type="module" src="/src/main.tsx"></script>
+  <body class="overflow-hidden select-none bg-[#071120]">
+    <div id="root">
+      <div id="github-pages-fallback" style="display:none; min-height: 100vh; background: #071120; color: #f1f5f9; font-family: 'Cairo', system-ui, sans-serif; direction: rtl; align-items: center; justify-content: center; padding: 24px;">
+        <div style="max-width: 580px; width: 100%; background: #0a172a; border: 1px solid #38bdf8; border-radius: 18px; padding: 28px; box-shadow: 0 25px 50px -12px rgba(0,0,0,0.6); text-align: center;">
+          <div style="font-size: 36px; margin-bottom: 10px;">📡</div>
+          <h1 style="font-size: 20px; font-weight: 800; color: #38bdf8; margin: 0 0 8px 0;">قناة نوب الفضائية — NOUB Lab</h1>
+          <p style="font-size: 13px; color: #94a3b8; margin: 0 0 16px 0;">
+            لتشغيل الاستوديو التفاعلي ثلاثي الأبعاد عبر GitHub Pages:
+          </p>
+          <div style="background: #060f1c; border: 1px solid #1e293b; border-radius: 12px; padding: 16px; text-align: right; font-size: 13px; line-height: 1.8; color: #e2e8f0; margin-bottom: 16px;">
+            <div style="font-weight: bold; color: #fbbf24; margin-bottom: 6px;">طريقة التشغيل المعتمدة في 30 ثانية:</div>
+            <div>1. افتح مستودعك على GitHub واضغط على <strong>Settings (الإعدادات)</strong>.</div>
+            <div>2. من القائمة الجانبية اختر <strong>Pages</strong>.</div>
+            <div>3. تحت <strong>Build and deployment → Source</strong> غيّر القائمة من <em>Deploy from a branch</em> إلى: <span style="color: #4ade80; font-weight: 800;">GitHub Actions</span>.</div>
+          </div>
+          <p style="font-size: 12px; color: #64748b; margin: 0;">
+            سيقوم نظام GitHub تلقائياً ببناء ونشر النسخة المجمّعة بالكامل في غضون دقيقة واحدة.
+          </p>
+        </div>
+      </div>
+    </div>
+    <script type="module" src="./src/main.tsx"></script>
+    <script>
+      setTimeout(function () {
+        var root = document.getElementById('root');
+        var fallback = document.getElementById('github-pages-fallback');
+        if (root && !root.querySelector('canvas') && fallback) {
+          fallback.style.display = 'flex';
+        }
+      }, 3000);
+    </script>
   </body>
 </html>
