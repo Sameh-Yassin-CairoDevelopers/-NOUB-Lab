@@ -300,6 +300,168 @@ class BroadcastAudioEngine {
     }
   }
 
+  /**
+   * Generates a 3.4s modulated broadcast voice-band + studio ident audio signal
+   * routed strictly through Web Audio masterGain -> speakers + MediaStreamAudioDestinationNode,
+   * allowing deterministic empirical testing of audio track muxing inside exported .webm video.
+   */
+  playMuxTestSequence(): { ok: boolean; trackCount: number; sampleRate: number } {
+    try {
+      const ctx = this.ensureContext();
+      if (!ctx || !this.masterGain) {
+        return { ok: false, trackCount: 0, sampleRate: 0 };
+      }
+      const now = ctx.currentTime;
+      // 1) Crisp 3-note broadcast cue
+      const notes = [440, 554.37, 659.25, 880];
+      notes.forEach((freq, i) => {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'triangle';
+        const t0 = now + i * 0.16;
+        osc.frequency.setValueAtTime(freq, t0);
+        gain.gain.setValueAtTime(0.0001, t0);
+        gain.gain.exponentialRampToValueAtTime(0.14, t0 + 0.03);
+        gain.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.55);
+        osc.connect(gain);
+        gain.connect(this.masterGain!);
+        osc.start(t0);
+        osc.stop(t0 + 0.6);
+      });
+
+      // 2) Syllabic vocal-range formant cadence (simulating speech band inside Web Audio stream)
+      const syll = [175, 205, 190, 225, 185, 215, 195];
+      syll.forEach((f, idx) => {
+        const carrier = ctx.createOscillator();
+        const filter = ctx.createBiquadFilter();
+        const gain = ctx.createGain();
+        carrier.type = 'sawtooth';
+        filter.type = 'bandpass';
+        filter.frequency.value = 820 + (idx % 3) * 260;
+        filter.Q.value = 2.4;
+
+        const t0 = now + 0.78 + idx * 0.34;
+        carrier.frequency.setValueAtTime(f, t0);
+        carrier.frequency.linearRampToValueAtTime(f * 1.08, t0 + 0.14);
+        gain.gain.setValueAtTime(0.0001, t0);
+        gain.gain.linearRampToValueAtTime(0.12, t0 + 0.04);
+        gain.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.28);
+
+        carrier.connect(filter);
+        filter.connect(gain);
+        gain.connect(this.masterGain!);
+        carrier.start(t0);
+        carrier.stop(t0 + 0.3);
+      });
+
+      return {
+        ok: true,
+        trackCount: this.recordDest?.stream.getAudioTracks().length ?? 0,
+        sampleRate: ctx.sampleRate,
+      };
+    } catch {
+      return { ok: false, trackCount: 0, sampleRate: 0 };
+    }
+  }
+
+  /**
+   * Decodes and plays any local WAV/MP3/OGG voiceover file through Web Audio masterGain,
+   * guaranteeing the speech audio is embedded directly into the exported .webm recording.
+   */
+  async playLocalAudioFile(
+    file: File,
+    onProgress?: (progress01: number) => void,
+    onEnded?: () => void,
+  ): Promise<{ stop: () => void; durationSec: number } | null> {
+    try {
+      const ctx = this.ensureContext();
+      if (!ctx || !this.masterGain) return null;
+      const ab = await file.arrayBuffer();
+      const buffer = await ctx.decodeAudioData(ab);
+      const src = ctx.createBufferSource();
+      src.buffer = buffer;
+      src.connect(this.masterGain);
+      const startedAt = performance.now();
+      let stopped = false;
+      let raf = 0;
+
+      const tick = () => {
+        if (stopped) return;
+        const p = Math.min(1, (performance.now() - startedAt) / (buffer.duration * 1000));
+        onProgress?.(p);
+        if (p < 1) {
+          raf = requestAnimationFrame(tick);
+        }
+      };
+      raf = requestAnimationFrame(tick);
+
+      src.onended = () => {
+        if (stopped) return;
+        stopped = true;
+        cancelAnimationFrame(raf);
+        onEnded?.();
+      };
+      src.start();
+
+      return {
+        durationSec: buffer.duration,
+        stop: () => {
+          if (stopped) return;
+          stopped = true;
+          cancelAnimationFrame(raf);
+          try {
+            src.stop();
+          } catch {
+            // already stopped
+          }
+        },
+      };
+    } catch {
+      return null;
+    }
+  }
+
+  inspectCapabilities(): {
+    voicesTotal: number;
+    arabicCount: number;
+    egyptianCount: number;
+    pickedMaleName: string | null;
+    pickedFemaleName: string | null;
+    arabicVoiceNames: string[];
+    supportedVideoAudioMime: string | null;
+    speechSynthCapturableInMediaRecorder: boolean;
+  } {
+    const voices =
+      typeof window !== 'undefined' && 'speechSynthesis' in window
+        ? window.speechSynthesis.getVoices() || this.cachedVoices
+        : [];
+    const arVoices = voices.filter((v) => v.lang.toLowerCase().startsWith('ar'));
+    const egVoices = arVoices.filter((v) => v.lang.toLowerCase().includes('eg'));
+    const pickedMale = this.pickBestVoice('ar', 'male');
+    const pickedFemale = this.pickBestVoice('ar', 'female');
+    const mimeCandidates = [
+      'video/webm;codecs=vp9,opus',
+      'video/webm;codecs=vp8,opus',
+      'video/webm;codecs=opus',
+      'video/webm',
+    ];
+    const supportedVideoAudioMime =
+      typeof MediaRecorder !== 'undefined'
+        ? mimeCandidates.find((m) => MediaRecorder.isTypeSupported(m)) ?? null
+        : null;
+
+    return {
+      voicesTotal: voices.length,
+      arabicCount: arVoices.length,
+      egyptianCount: egVoices.length,
+      pickedMaleName: pickedMale ? `${pickedMale.name} (${pickedMale.lang})` : null,
+      pickedFemaleName: pickedFemale ? `${pickedFemale.name} (${pickedFemale.lang})` : null,
+      arabicVoiceNames: arVoices.slice(0, 8).map((v) => `${v.name} [${v.lang}]`),
+      supportedVideoAudioMime,
+      speechSynthCapturableInMediaRecorder: false,
+    };
+  }
+
   stopCurrent(): void {
     this.clearTimers();
     if (this.activeUtterance) {

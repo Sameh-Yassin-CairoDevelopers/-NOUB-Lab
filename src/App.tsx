@@ -11,6 +11,7 @@ import type {
   CameraShotId,
   DialogueBeat,
   ShowThemeId,
+  StudioConceptPreviewId,
   VisemeKeyframe,
 } from './types/studio';
 import { useLangPreference, useThemePreference } from './components/ThemeSystem';
@@ -99,6 +100,8 @@ export function App() {
 
   const [activeDrawer, setActiveDrawer] = useState<ActiveDrawerId>(null);
   const [zenMode, setZenMode] = useState(false);
+  const [studioPreview, setStudioPreview] = useState<StudioConceptPreviewId>('none');
+  const [reelsSafeGuide, setReelsSafeGuide] = useState(false);
 
   const [activeBreak, setActiveBreak] = useState<{ type: BreakBumperType; progress01: number } | null>(null);
   const breakRafRef = useRef<number | null>(null);
@@ -542,6 +545,8 @@ export function App() {
         ref={viewportRef}
         lang={lang}
         show={show}
+        studioPreview={studioPreview}
+        reelsSafeGuide={reelsSafeGuide}
         slotA={slotA}
         slotB={slotB}
         activeSpeaker={activeSpeaker}
@@ -571,6 +576,25 @@ export function App() {
           onCloseDrawer={() => setActiveDrawer(null)}
           show={show}
           onSelectShow={handleSelectShow}
+          studioPreview={studioPreview}
+          onSelectStudioPreview={(id) => {
+            setStudioPreview(id);
+            notify(
+              id === 'none'
+                ? isAr
+                  ? 'تمت العودة لتصميم الاستوديو الأصلي'
+                  : 'Reverted to original studio layout'
+                : id === 'daylight_loft'
+                  ? isAr
+                    ? 'معاينة التصميم A: استوديو التحرير النهاري'
+                    : 'Previewing Concept A: Daylight Editorial Loft'
+                  : isAr
+                    ? 'معاينة التصميم C: منصة المنتجات والإعلانات'
+                    : 'Previewing Concept C: Bright Brand & Demo Stage',
+            );
+          }}
+          reelsSafeGuide={reelsSafeGuide}
+          onToggleReelsSafeGuide={() => setReelsSafeGuide((v) => !v)}
           slotA={slotA}
           slotB={slotB}
           editingSlot={editingSlot}
@@ -724,6 +748,30 @@ export function App() {
           onEnterZen={() => {
             setActiveDrawer(null);
             setZenMode(true);
+          }}
+          onRunAudioMuxBenchmark={async () => {
+            const res = await viewportRef.current?.runAudioMuxBenchmark();
+            if (res) {
+              notify(
+                isAr
+                  ? `اكتمل اختبار WebM (${res.audioTracks} مسار صوت · ${res.sizeKb} KB)`
+                  : `Benchmark WebM ready (${res.audioTracks} audio track · ${res.sizeKb} KB)`,
+              );
+            }
+            return res ?? null;
+          }}
+          onTestLocalAudioFile={async (file) => {
+            broadcastAudio.unlockSpeech();
+            const handle = await broadcastAudio.playLocalAudioFile(file);
+            if (handle) {
+              notify(
+                isAr
+                  ? `يعمل الآن "${file.name}" (${handle.durationSec.toFixed(1)} ث) عبر قناة التسجيل`
+                  : `Playing "${file.name}" (${handle.durationSec.toFixed(1)}s) through recorder bus`,
+              );
+            } else {
+              notify(isAr ? 'تعذر فك ترميز ملف الصوت المختار' : 'Could not decode selected audio file');
+            }
           }}
         />
       )}

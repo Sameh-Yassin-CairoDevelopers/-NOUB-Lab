@@ -4,8 +4,10 @@ import {
   ChevronDown,
   ChevronUp,
   Clapperboard,
+  Download,
   EyeOff,
   Film,
+  FlaskConical,
   ImagePlus,
   Layers,
   Mic,
@@ -15,9 +17,11 @@ import {
   Plus,
   Radio,
   RotateCcw,
+  Smartphone,
   Sparkles,
   Square,
   Trash2,
+  Upload,
   Users,
   Video,
   Volume2,
@@ -36,6 +40,7 @@ import type {
   DialogueBeat,
   ShowTheme,
   ShowThemeId,
+  StudioConceptPreviewId,
 } from '../types/studio';
 import {
   LanguageToggle,
@@ -48,10 +53,13 @@ import {
   CAMERA_MOTIONS,
   CAMERA_SHOTS,
   SHOW_THEMES,
+  STUDIO_CONCEPT_PREVIEWS,
   STUDIO_LAYOUT_META,
 } from '../studio/showCatalog';
 import { ANCHOR_PERSONAS, getAnchorPersona } from '../studio/anchorCatalog';
 import { loadCutoutDataUrl } from '../studio/imageCutout';
+import type { AudioMuxBenchmarkResult } from './BroadcastViewport';
+import { broadcastAudio } from '../studio/audioEngine';
 
 export interface StudioSideRailsProps {
   lang: LangId;
@@ -63,6 +71,10 @@ export interface StudioSideRailsProps {
   onCloseDrawer: () => void;
   show: ShowTheme;
   onSelectShow: (id: ShowThemeId) => void;
+  studioPreview: StudioConceptPreviewId;
+  onSelectStudioPreview: (id: StudioConceptPreviewId) => void;
+  reelsSafeGuide: boolean;
+  onToggleReelsSafeGuide: () => void;
   slotA: AnchorSlotConfig;
   slotB: AnchorSlotConfig;
   editingSlot: AnchorSlot;
@@ -110,6 +122,8 @@ export interface StudioSideRailsProps {
   onFetchRssNews: () => void;
   rssLoading: boolean;
   onEnterZen: () => void;
+  onRunAudioMuxBenchmark: () => Promise<AudioMuxBenchmarkResult | null>;
+  onTestLocalAudioFile: (file: File) => Promise<void>;
 }
 
 function formatTimer(sec: number): string {
@@ -177,6 +191,10 @@ export const StudioSideRails: React.FC<StudioSideRailsProps> = (props) => {
     onCloseDrawer,
     show,
     onSelectShow,
+    studioPreview,
+    onSelectStudioPreview,
+    reelsSafeGuide,
+    onToggleReelsSafeGuide,
     slotA,
     slotB,
     editingSlot,
@@ -197,7 +215,6 @@ export const StudioSideRails: React.FC<StudioSideRailsProps> = (props) => {
     onDeleteBeat,
     onLoadSampleStoryboard,
     isPlaying,
-    isSynthesizing,
     ttsModeLabel,
     speechEnabled,
     speechRate,
@@ -224,12 +241,31 @@ export const StudioSideRails: React.FC<StudioSideRailsProps> = (props) => {
     onFetchRssNews,
     rssLoading,
     onEnterZen,
+    onRunAudioMuxBenchmark,
+    onTestLocalAudioFile,
   } = props;
 
   const isAr = lang === 'ar';
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const audioFileInputRef = useRef<HTMLInputElement | null>(null);
   const [expandedSegId, setExpandedSegId] = useState<string | null>(null);
   const [sponsorCutoutPreview, setSponsorCutoutPreview] = useState<string | null>(null);
+  const [muxRunning, setMuxRunning] = useState(false);
+  const [muxResult, setMuxResult] = useState<AudioMuxBenchmarkResult | null>(null);
+  const [speechTestLog, setSpeechTestLog] = useState<string | null>(null);
+  const [audioCaps, setAudioCaps] = useState(() => broadcastAudio.inspectCapabilities());
+
+  useEffect(() => {
+    if (activeDrawer === 'director') {
+      setAudioCaps(broadcastAudio.inspectCapabilities());
+    }
+  }, [activeDrawer]);
+
+  useEffect(() => {
+    return () => {
+      if (muxResult?.blobUrl) URL.revokeObjectURL(muxResult.blobUrl);
+    };
+  }, [muxResult?.blobUrl]);
 
   useEffect(() => {
     let alive = true;
@@ -740,40 +776,142 @@ export const StudioSideRails: React.FC<StudioSideRailsProps> = (props) => {
               </>
             )}
 
-            {/* ================= TAB: 5 STUDIO SETS / 10 SHOWS ================= */}
+            {/* ================= TAB: 5 STUDIO SETS / 10 SHOWS + CONCEPT A & C PREVIEWS ================= */}
             {activeDrawer === 'studio' && (
-              <div className="grid grid-cols-1 gap-2">
-                {SHOW_THEMES.map((item) => {
-                  const active = item.id === show.id;
-                  const layoutMeta = STUDIO_LAYOUT_META[item.layoutId];
-                  return (
+              <div className="space-y-3.5">
+                {/* Architectural Preview & Before/After Compare Card */}
+                <div className="p-3 rounded-xl bg-[#0b192c] border border-amber-400/55 space-y-2.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <div>
+                      <div className="text-xs font-extrabold text-amber-300">
+                        {isAr ? 'معاينة التصاميم المعمارية الجديدة (A و C)' : 'New Studio Architecture Previews (A & C)'}
+                      </div>
+                      <div className="text-[10px] text-slate-300 mt-0.5">
+                        {isAr
+                          ? 'مقارنة فورية بدون مساس بالاستوديوهات الحالية'
+                          : 'Instant side-by-side compare with zero risk to existing sets'}
+                      </div>
+                    </div>
+                    {studioPreview !== 'none' && (
+                      <button
+                        type="button"
+                        onClick={() => onSelectStudioPreview('none')}
+                        className="px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-[10px] font-bold text-amber-200 flex items-center gap-1 shrink-0"
+                      >
+                        <RotateCcw className="w-3 h-3" />
+                        <span>{isAr ? 'العودة للأصلي' : 'Revert'}</span>
+                      </button>
+                    )}
+                  </div>
+
+                  <div className="grid grid-cols-1 gap-1.5">
                     <button
-                      key={item.id}
                       type="button"
-                      onClick={() => onSelectShow(item.id)}
-                      className={`w-full text-start p-3 rounded-xl border transition-all flex items-center gap-3 ${
-                        active
-                          ? 'bg-slate-800/95 border-white/70 shadow-lg'
-                          : 'bg-slate-900/65 border-slate-800 hover:border-slate-600'
+                      onClick={() => onSelectStudioPreview('none')}
+                      className={`w-full text-start px-3 py-2 rounded-lg border text-xs font-bold transition-colors flex items-center justify-between ${
+                        studioPreview === 'none'
+                          ? 'bg-slate-800 border-white/75 text-white'
+                          : 'bg-slate-900/70 border-slate-800 text-slate-300 hover:border-slate-600'
                       }`}
                     >
-                      <span
-                        className="w-10 h-10 rounded-xl shrink-0 border border-white/20"
-                        style={{
-                          background: `linear-gradient(135deg, ${item.bgMidHex}, ${item.accentHex})`,
-                        }}
-                      />
-                      <div className="min-w-0 flex-1">
-                        <div className="text-xs font-extrabold text-white truncate">
-                          {isAr ? item.nameAr : item.nameEn}
-                        </div>
-                        <div className="text-[10px] font-semibold mt-0.5 truncate" style={{ color: item.accentHex }}>
-                          {isAr ? layoutMeta.labelAr : layoutMeta.labelEn}
-                        </div>
-                      </div>
+                      <span>{isAr ? 'التصميم الحالي (الوضع الأصلي للبرنامج)' : 'Current Studio (Original Show Layout)'}</span>
+                      <span className="text-[10px] text-slate-400">
+                        {isAr ? STUDIO_LAYOUT_META[show.layoutId].labelAr : STUDIO_LAYOUT_META[show.layoutId].labelEn}
+                      </span>
                     </button>
-                  );
-                })}
+
+                    {STUDIO_CONCEPT_PREVIEWS.map((concept) => {
+                      const active = studioPreview === concept.id;
+                      return (
+                        <button
+                          key={concept.id}
+                          type="button"
+                          onClick={() => onSelectStudioPreview(concept.id)}
+                          className={`w-full text-start p-2.5 rounded-xl border transition-all ${
+                            active
+                              ? 'bg-slate-800/95 border-amber-300 shadow-lg'
+                              : 'bg-slate-900/70 border-slate-800 hover:border-slate-600'
+                          }`}
+                        >
+                          <div className="flex items-center gap-2.5">
+                            <span
+                              className="w-8 h-8 rounded-lg shrink-0 flex items-center justify-center font-black text-xs text-slate-950 border border-white/30"
+                              style={{ backgroundColor: concept.bgToneHex }}
+                            >
+                              {concept.code}
+                            </span>
+                            <div className="min-w-0 flex-1">
+                              <div className="text-xs font-extrabold text-white truncate">
+                                {isAr ? concept.labelAr : concept.labelEn}
+                              </div>
+                              <div className="text-[10px] text-amber-200/90 mt-0.5 truncate">
+                                {isAr ? concept.useCaseAr : concept.useCaseEn}
+                              </div>
+                            </div>
+                          </div>
+                          <div className="text-[10px] text-slate-300 mt-1.5 leading-relaxed">
+                            {isAr ? concept.subtitleAr : concept.subtitleEn}
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  {/* Quick 9:16 Reels Safe-Frame Check */}
+                  <button
+                    type="button"
+                    onClick={onToggleReelsSafeGuide}
+                    className={`w-full py-1.5 px-2.5 rounded-lg border text-[11px] font-bold flex items-center justify-between ${
+                      reelsSafeGuide
+                        ? 'bg-amber-400 text-slate-950 border-amber-200'
+                        : 'bg-slate-900/80 border-slate-700 text-slate-200 hover:bg-slate-800'
+                    }`}
+                  >
+                    <span className="flex items-center gap-1.5">
+                      <Smartphone className="w-3.5 h-3.5" />
+                      <span>{isAr ? 'معاينة إطار ريلز 9:16 فوق الاستوديو' : 'Preview 9:16 Reels Vertical Safe Zone'}</span>
+                    </span>
+                    <span className="text-[10px] font-black">{reelsSafeGuide ? (isAr ? 'مفعل' : 'ON') : (isAr ? 'معطل' : 'OFF')}</span>
+                  </button>
+                </div>
+
+                {/* Classic 10 Show Themes / 5 Sets */}
+                <div className="text-[11px] font-extrabold text-slate-300 px-0.5">
+                  {isAr ? 'قوالب البرامج الحالية (10 برامج / 5 استوديوهات)' : 'Existing Show Themes (10 Shows / 5 Sets)'}
+                </div>
+                <div className="grid grid-cols-1 gap-2">
+                  {SHOW_THEMES.map((item) => {
+                    const active = item.id === show.id;
+                    const layoutMeta = STUDIO_LAYOUT_META[item.layoutId];
+                    return (
+                      <button
+                        key={item.id}
+                        type="button"
+                        onClick={() => onSelectShow(item.id)}
+                        className={`w-full text-start p-3 rounded-xl border transition-all flex items-center gap-3 ${
+                          active
+                            ? 'bg-slate-800/95 border-white/70 shadow-lg'
+                            : 'bg-slate-900/65 border-slate-800 hover:border-slate-600'
+                        }`}
+                      >
+                        <span
+                          className="w-10 h-10 rounded-xl shrink-0 border border-white/20"
+                          style={{
+                            background: `linear-gradient(135deg, ${item.bgMidHex}, ${item.accentHex})`,
+                          }}
+                        />
+                        <div className="min-w-0 flex-1">
+                          <div className="text-xs font-extrabold text-white truncate">
+                            {isAr ? item.nameAr : item.nameEn}
+                          </div>
+                          <div className="text-[10px] font-semibold mt-0.5 truncate" style={{ color: item.accentHex }}>
+                            {isAr ? layoutMeta.labelAr : layoutMeta.labelEn}
+                          </div>
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
             )}
 
@@ -1034,14 +1172,188 @@ export const StudioSideRails: React.FC<StudioSideRailsProps> = (props) => {
                   </div>
                 </div>
 
-                <button
-                  type="button"
-                  onClick={onResetCamera}
-                  className="w-full py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-bold text-slate-100 flex items-center justify-center gap-1.5"
-                >
-                  <RotateCcw className="w-3.5 h-3.5" />
-                  <span>{isAr ? 'إعادة ضبط زاوية الكاميرا' : 'Reset Camera Framing'}</span>
-                </button>
+                {/* Audio & WebM Recording Benchmark Lab */}
+                <div className="p-3 rounded-xl bg-[#081526] border border-cyan-500/40 space-y-2.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-extrabold text-cyan-300 flex items-center gap-1.5">
+                      <FlaskConical className="w-3.5 h-3.5" />
+                      <span>{isAr ? 'مختبر الصوت وتضمينه في الفيديو (WebM)' : 'Audio & WebM Mux Benchmark Lab'}</span>
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setAudioCaps(broadcastAudio.inspectCapabilities())}
+                      className="text-[10px] font-bold text-slate-300 hover:text-white"
+                    >
+                      {isAr ? 'تحديث' : 'Refresh'}
+                    </button>
+                  </div>
+
+                  <div className="text-[10px] text-slate-300 space-y-1 bg-slate-950/80 p-2 rounded-lg border border-slate-800">
+                    <div className="flex justify-between">
+                      <span>{isAr ? 'أصوات المتصفح المتاحة (عربي/مصري):' : 'Browser Arabic / EG Voices:'}</span>
+                      <span className="font-bold text-white tabular-nums">
+                        {audioCaps.arabicCount} ({audioCaps.egyptianCount} EG) / {audioCaps.voicesTotal}
+                      </span>
+                    </div>
+                    <div className="flex justify-between gap-2">
+                      <span className="shrink-0">{isAr ? 'ترميز التسجيل المدعوم:' : 'Mux Codec:'}</span>
+                      <span className="font-mono text-[9px] text-emerald-300 truncate">
+                        {audioCaps.supportedVideoAudioMime || 'unavailable'}
+                      </span>
+                    </div>
+                    <div className="text-[9px] text-amber-300/95 leading-relaxed pt-0.5">
+                      {isAr
+                        ? 'ملاحظة تقنية: Web Speech ينطق في السماعات فقط ولا يرتبط بـ MediaRecorder؛ أما أي صوت Web Audio / WAV / MP3 فيُدمج داخل ملف .webm.'
+                        : 'Tech note: Web Speech outputs to OS speakers only; Web Audio / WAV / MP3 streams embed directly into exported .webm.'}
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        broadcastAudio.unlockSpeech();
+                        const caps = broadcastAudio.inspectCapabilities();
+                        setAudioCaps(caps);
+                        broadcastAudio.speakBrowser({
+                          text: isAr
+                            ? 'اختبار صوت استوديو نوب لاب باللهجة المصرية.'
+                            : 'NOUB Lab Studio audio verification test.',
+                          lang: isAr ? 'ar' : 'en',
+                          gender: 'female',
+                          pitch: 1.0,
+                          rate: 1.0,
+                          onStart: () =>
+                            setSpeechTestLog(
+                              isAr
+                                ? `بدأ النطق عبر: ${caps.pickedFemaleName || 'صوت المتصفح الافتراضي'}`
+                                : `Spoke via: ${caps.pickedFemaleName || 'Default voice'}`,
+                            ),
+                          onBoundaryProgress: () => {},
+                          onEnd: () =>
+                            setSpeechTestLog(
+                              isAr
+                                ? `نجح نطق المتصفح: ${caps.pickedFemaleName || 'افتراضي'}`
+                                : `Browser speech succeeded: ${caps.pickedFemaleName || 'Default'}`,
+                            ),
+                          onUnavailable: () =>
+                            setSpeechTestLog(
+                              isAr
+                                ? 'هذا المتصفح لا يضم صوتاً عربياً مفعلاً (جرّب Edge على ويندوز أو استخدم ملف صوت WAV/MP3).'
+                                : 'No Arabic speech voice active in this browser session.',
+                            ),
+                        });
+                      }}
+                      className="py-1.5 px-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-[10px] font-bold text-slate-100"
+                    >
+                      {isAr ? '1) اختبار نطق المتصفح' : '1) Test Web Speech'}
+                    </button>
+
+                    <button
+                      type="button"
+                      disabled={muxRunning}
+                      onClick={async () => {
+                        setMuxRunning(true);
+                        const res = await onRunAudioMuxBenchmark();
+                        setMuxResult(res);
+                        setMuxRunning(false);
+                      }}
+                      className="py-1.5 px-2 rounded-lg bg-cyan-600 hover:bg-cyan-500 disabled:opacity-60 text-[10px] font-extrabold text-white"
+                    >
+                      {muxRunning
+                        ? isAr
+                          ? 'جارٍ التسجيل (3.6ث)...'
+                          : 'Recording (3.6s)...'
+                        : isAr
+                          ? '2) اختبار دمج الصوت في WebM'
+                          : '2) Test WebM Audio Mux'}
+                    </button>
+                  </div>
+
+                  {speechTestLog && (
+                    <div className="text-[10px] text-amber-200 bg-amber-950/35 border border-amber-500/40 rounded px-2 py-1">
+                      {speechTestLog}
+                    </div>
+                  )}
+
+                  {/* Upload & test local WAV/MP3 voiceover inside Web Audio -> WebM recorder */}
+                  <input
+                    ref={audioFileInputRef}
+                    type="file"
+                    accept="audio/*"
+                    className="hidden"
+                    onChange={async (e) => {
+                      const f = e.target.files?.[0];
+                      e.target.value = '';
+                      if (f) await onTestLocalAudioFile(f);
+                    }}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => audioFileInputRef.current?.click()}
+                    className="w-full py-1.5 px-2 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700 text-[10px] font-bold text-slate-200 flex items-center justify-center gap-1.5"
+                  >
+                    <Upload className="w-3 h-3" />
+                    <span>{isAr ? 'تجربة تمرير ملف صوتي محلي (WAV/MP3) للتسجيل' : 'Play Local WAV/MP3 via Recorder Bus'}</span>
+                  </button>
+
+                  {muxResult && (
+                    <div className="space-y-1.5 bg-slate-950/90 p-2 rounded-lg border border-emerald-500/45">
+                      <div className="flex items-center justify-between text-[10px]">
+                        <span className="font-extrabold text-emerald-300">
+                          {muxResult.audioTracks > 0
+                            ? isAr
+                              ? `تم التحقق: الفيديو يضم ${muxResult.audioTracks} مسار صوت`
+                              : `Verified: ${muxResult.audioTracks} audio track muxed`
+                            : isAr
+                              ? 'تحذير: لا يوجد مسار صوت'
+                              : 'Warning: 0 audio tracks'}
+                        </span>
+                        <span className="tabular-nums text-slate-300">{muxResult.sizeKb} KB</span>
+                      </div>
+                      <div className="text-[9px] font-mono text-slate-400 truncate">
+                        {muxResult.mimeType} · {muxResult.sampleRate} Hz
+                      </div>
+                      <video
+                        controls
+                        playsInline
+                        src={muxResult.blobUrl}
+                        className="w-full rounded border border-slate-700 bg-black"
+                      />
+                      <a
+                        href={muxResult.blobUrl}
+                        download="NOUB-Audio-Mux-Benchmark.webm"
+                        className="w-full py-1 rounded bg-emerald-600/90 hover:bg-emerald-500 text-white text-[10px] font-bold flex items-center justify-center gap-1"
+                      >
+                        <Download className="w-3 h-3" />
+                        <span>{isAr ? 'تنزيل ملف الاختبار (.webm)' : 'Download Benchmark (.webm)'}</span>
+                      </a>
+                    </div>
+                  )}
+                </div>
+
+                <div className="grid grid-cols-2 gap-1.5">
+                  <button
+                    type="button"
+                    onClick={onToggleReelsSafeGuide}
+                    className={`py-2 rounded-xl text-[11px] font-bold flex items-center justify-center gap-1.5 border ${
+                      reelsSafeGuide
+                        ? 'bg-amber-400 text-slate-950 border-amber-200'
+                        : 'bg-slate-800 hover:bg-slate-700 text-slate-100 border-slate-700'
+                    }`}
+                  >
+                    <Smartphone className="w-3.5 h-3.5" />
+                    <span>{isAr ? 'إطار ريلز 9:16' : '9:16 Reels Frame'}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={onResetCamera}
+                    className="py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-[11px] font-bold text-slate-100 flex items-center justify-center gap-1.5"
+                  >
+                    <RotateCcw className="w-3.5 h-3.5" />
+                    <span>{isAr ? 'ضبط الكاميرا' : 'Reset Camera'}</span>
+                  </button>
+                </div>
               </div>
             )}
 

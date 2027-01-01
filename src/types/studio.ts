@@ -17,6 +17,15 @@ export type StudioLayoutId =
   | 'talk_lounge'
   | 'tech_lab';
 
+export type StudioConceptPreviewId = 'none' | 'daylight_loft' | 'brand_demo_stage';
+
+export type ActiveStudioSetId = StudioLayoutId | Exclude<StudioConceptPreviewId, 'none'>;
+
+export interface AnchorSeatPlacement {
+  position: [number, number, number];
+  rotationY: number;
+}
+
 export type CameraShotId =
   | 'wide'
   | 'twoShotTight'

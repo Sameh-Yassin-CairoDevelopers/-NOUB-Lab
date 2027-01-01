@@ -4,8 +4,11 @@ import {
   CAMERA_MOTIONS,
   CAMERA_SHOTS,
   SHOW_THEMES,
+  STUDIO_CONCEPT_PREVIEWS,
   STUDIO_LAYOUT_META,
+  getCameraShotForSet,
   getShowTheme,
+  getStudioAnchorPlacements,
 } from './showCatalog.ts';
 import { ANCHOR_PERSONAS, getAnchorPersona } from './anchorCatalog.ts';
 import { ANCHOR_GESTURES } from './anchorGestures.ts';
@@ -76,4 +79,21 @@ test('BREAK_BUMPER_PRESETS and default tech episode include 4B, Lambada, Wekala 
   assert.ok(tickerAll.includes('دارو'));
   assert.ok(tickerAll.includes('فور بي') || tickerAll.includes('4B'));
   assert.ok(tickerAll.includes('لمبادا'));
+});
+
+test('STUDIO_CONCEPT_PREVIEWS A (daylight_loft) & C (brand_demo_stage) enforce distinct asymmetric seats & framing', () => {
+  assert.equal(STUDIO_CONCEPT_PREVIEWS.length, 2);
+  const classic = getStudioAnchorPlacements('curved_news');
+  const conceptA = getStudioAnchorPlacements('daylight_loft');
+  const conceptC = getStudioAnchorPlacements('brand_demo_stage');
+
+  assert.equal(classic.A.position[0], -classic.B.position[0]);
+  assert.notEqual(Math.abs(conceptA.A.position[0]), Math.abs(conceptA.B.position[0]));
+  assert.notEqual(Math.abs(conceptC.A.position[0]), Math.abs(conceptC.B.position[0]));
+  assert.ok(conceptC.A.position[0] > -0.2, 'Concept C shifts anchors right to open left product hero pedestal');
+
+  const hostACamC = getCameraShotForSet('hostA', 'brand_demo_stage');
+  assert.equal(hostACamC.target[0], conceptC.A.position[0]);
+  const wideA = getCameraShotForSet('wide', 'daylight_loft');
+  assert.notEqual(wideA.target[0], 0);
 });

@@ -1002,4 +1002,199 @@ export function createCueCardBackTexture(
   return tex;
 }
 
+/**
+ * Architectural warm daylight & bright brand backdrop textures for Preview Concepts A & C.
+ * Fundamentally distinct bright daytime aesthetics — zero dark neon aesthetics.
+ */
+export function createConceptBackdropTexture(
+  conceptId: 'daylight_loft' | 'brand_demo_stage',
+  show: ShowTheme,
+  maxAnisotropy: number,
+  lang: LangId = 'ar',
+): THREE.CanvasTexture {
+  const w = 2048;
+  const h = 1024;
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d')!;
+
+  if (conceptId === 'daylight_loft') {
+    // Warm sunlight plaster + architectural travertine daylight loft wall
+    const grad = ctx.createLinearGradient(0, 0, w, h);
+    grad.addColorStop(0, '#F6F1E7');
+    grad.addColorStop(0.55, '#EBE2D3');
+    grad.addColorStop(1, '#DED2BF');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, w, h);
+
+    // Warm morning sun shafts streaming diagonally from upper right window bay
+    const sunBeam = ctx.createLinearGradient(w * 0.48, 0, w * 0.85, h);
+    sunBeam.addColorStop(0, 'rgba(255, 250, 232, 0.72)');
+    sunBeam.addColorStop(0.5, 'rgba(254, 243, 199, 0.34)');
+    sunBeam.addColorStop(1, 'rgba(235, 226, 211, 0)');
+    ctx.fillStyle = sunBeam;
+    ctx.beginPath();
+    ctx.moveTo(w * 0.56, 0);
+    ctx.lineTo(w * 0.92, 0);
+    ctx.lineTo(w * 0.72, h);
+    ctx.lineTo(w * 0.36, h);
+    ctx.closePath();
+    ctx.fill();
+
+    // Subtle lime-wash plaster horizontal stone seams
+    ctx.strokeStyle = 'rgba(138, 114, 86, 0.14)';
+    ctx.lineWidth = 2;
+    for (let y = 160; y < h; y += 170) {
+      ctx.beginPath();
+      ctx.moveTo(0, y);
+      ctx.lineTo(w, y);
+      ctx.stroke();
+    }
+
+    // Refined editorial channel crest centered softly on matte limestone
+    ctx.save();
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#292524';
+    ctx.font = '800 54px "Cairo", "IBM Plex Sans Arabic", sans-serif';
+    ctx.fillText('NOUB LAB · EDITORIAL', w * 0.47, h * 0.32);
+    ctx.fillStyle = '#92400E';
+    ctx.font = '700 28px "Cairo", "IBM Plex Sans Arabic", sans-serif';
+    ctx.fillText(lang === 'ar' ? show.nameAr : show.nameEn, w * 0.47, h * 0.378);
+    ctx.restore();
+  } else {
+    // Bright Brand & Demo Stage: Matte off-white & cool pearl gallery cyclorama
+    const grad = ctx.createLinearGradient(0, 0, 0, h);
+    grad.addColorStop(0, '#F8FAFC');
+    grad.addColorStop(0.55, '#EDF2F7');
+    grad.addColorStop(1, '#DCE6F2');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, w, h);
+
+    // Soft studio softbox highlight halo behind right podium + left product bay
+    const haloLeft = ctx.createRadialGradient(w * 0.25, h * 0.44, 40, w * 0.25, h * 0.44, 420);
+    haloLeft.addColorStop(0, 'rgba(14, 165, 233, 0.15)');
+    haloLeft.addColorStop(1, 'rgba(237, 242, 247, 0)');
+    ctx.fillStyle = haloLeft;
+    ctx.fillRect(0, 0, w, h);
+
+    const haloRight = ctx.createRadialGradient(w * 0.62, h * 0.42, 50, w * 0.62, h * 0.42, 460);
+    haloRight.addColorStop(0, 'rgba(255, 255, 255, 0.85)');
+    haloRight.addColorStop(1, 'rgba(237, 242, 247, 0)');
+    ctx.fillStyle = haloRight;
+    ctx.fillRect(0, 0, w, h);
+
+    // Subtle champagne/slate architectural grid lines
+    ctx.strokeStyle = 'rgba(15, 23, 42, 0.065)';
+    ctx.lineWidth = 2;
+    for (let x = 180; x < w; x += 220) {
+      ctx.beginPath();
+      ctx.moveTo(x, 0);
+      ctx.lineTo(x, h);
+      ctx.stroke();
+    }
+
+    ctx.save();
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#0F172A';
+    ctx.font = '900 52px "Cairo", "IBM Plex Sans Arabic", sans-serif';
+    ctx.fillText('NOUB LAB · BRAND STAGE', w * 0.56, h * 0.31);
+    ctx.fillStyle = '#0284C7';
+    ctx.font = '700 28px "Cairo", "IBM Plex Sans Arabic", sans-serif';
+    ctx.fillText(lang === 'ar' ? 'استوديو الإعلانات وعروض المنتجات' : 'Commercial & Product Showcase', w * 0.56, h * 0.368);
+    ctx.restore();
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = Math.min(8, maxAnisotropy);
+  tex.needsUpdate = true;
+  return tex;
+}
+
+/**
+ * Generates crisp bright brand & product wall display texture for Concept C's broken-angle hero screen.
+ */
+export function createProductStageScreenTexture(
+  maxAnisotropy: number,
+  lang: LangId = 'ar',
+  logoImg?: HTMLImageElement | null,
+  productImg?: HTMLImageElement | null,
+): THREE.CanvasTexture {
+  const w = 1024;
+  const h = 768;
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d')!;
+
+  const grad = ctx.createLinearGradient(0, 0, w, h);
+  grad.addColorStop(0, '#FFFFFF');
+  grad.addColorStop(0.55, '#F1F5F9');
+  grad.addColorStop(1, '#E0F2FE');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, w, h);
+
+  ctx.fillStyle = '#0284C7';
+  ctx.fillRect(0, 0, w, 14);
+  ctx.fillStyle = '#D97706';
+  ctx.fillRect(0, h - 14, w, 14);
+
+  ctx.textAlign = 'center';
+  ctx.fillStyle = '#0F172A';
+  ctx.font = '900 42px "Cairo", sans-serif';
+  ctx.fillText(lang === 'ar' ? 'منصة عرض المنتج المباشر' : 'LIVE PRODUCT HERO STAGE', w / 2, 86);
+
+  ctx.fillStyle = '#0284C7';
+  ctx.font = '700 24px "Cairo", sans-serif';
+  ctx.fillText(lang === 'ar' ? 'تجربة إعلانية نظيفة · NOUB LAB' : 'Clean Commercial Showcase · NOUB LAB', w / 2, 134);
+
+  // Left card: Lambada product cutout
+  drawRoundedRect(ctx, 64, 186, 420, 400, 28);
+  ctx.fillStyle = '#3B0764';
+  ctx.fill();
+  const prodCut = getTransparentCutout(productImg, 'flood-product');
+  if (prodCut) {
+    const r = Math.min(360 / prodCut.canvas.width, 320 / prodCut.canvas.height);
+    const dw = prodCut.canvas.width * r;
+    const dh = prodCut.canvas.height * r;
+    ctx.drawImage(prodCut.canvas, 64 + (420 - dw) / 2, 186 + (400 - dh) / 2, dw, dh);
+  } else {
+    ctx.fillStyle = '#FDE68A';
+    ctx.font = '900 44px "Cairo", sans-serif';
+    ctx.fillText('LAMBADA X5', 274, 396);
+  }
+
+  // Right card: 4B cutout badge
+  drawRoundedRect(ctx, 540, 186, 420, 400, 28);
+  ctx.fillStyle = '#E0F2FE';
+  ctx.fill();
+  ctx.strokeStyle = '#0284C7';
+  ctx.lineWidth = 4;
+  ctx.stroke();
+  const logoCut = getTransparentCutout(logoImg, 'chroma-logo');
+  if (logoCut) {
+    const r = Math.min(280 / logoCut.canvas.width, 280 / logoCut.canvas.height);
+    const dw = logoCut.canvas.width * r;
+    const dh = logoCut.canvas.height * r;
+    ctx.drawImage(logoCut.canvas, 540 + (420 - dw) / 2, 186 + (340 - dh) / 2, dw, dh);
+  } else {
+    ctx.fillStyle = '#0369A1';
+    ctx.font = '900 112px "Cairo", sans-serif';
+    ctx.fillText('4B', 750, 386);
+  }
+  ctx.fillStyle = '#0F172A';
+  ctx.font = '800 24px "Cairo", sans-serif';
+  ctx.fillText(lang === 'ar' ? 'شريك التنقل الذكي' : 'Smart Mobility Partner', 750, 545);
+
+  ctx.fillStyle = '#334155';
+  ctx.font = '700 24px "Cairo", sans-serif';
+  ctx.fillText(lang === 'ar' ? 'إضاءة نهارية متوازنة · لقطات 16:9 و 9:16 ريلز' : 'Balanced Studio Lighting · 16:9 & 9:16 Ready', w / 2, 668);
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = Math.min(8, maxAnisotropy);
+  return tex;
+}
+
 

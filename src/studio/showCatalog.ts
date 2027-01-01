@@ -1,10 +1,13 @@
 import type {
+  ActiveStudioSetId,
+  AnchorSeatPlacement,
   BreakBumperPreset,
   CameraMotionPreset,
   CameraShotId,
   CameraShotPreset,
   ShowTheme,
   ShowThemeId,
+  StudioConceptPreviewId,
   StudioLayoutId,
 } from '../types/studio';
 
@@ -25,6 +28,68 @@ export const STUDIO_LAYOUT_META: Record<
   talk_lounge: { labelAr: 'صالون حواري فاخر', labelEn: 'Luxury Talk Lounge' },
   tech_lab: { labelAr: 'منصة التقنية والمستقبل', labelEn: 'Futuristic Tech Stage' },
 };
+
+export interface StudioConceptPreviewMeta {
+  id: Exclude<StudioConceptPreviewId, 'none'>;
+  code: 'A' | 'C';
+  labelAr: string;
+  labelEn: string;
+  subtitleAr: string;
+  subtitleEn: string;
+  useCaseAr: string;
+  useCaseEn: string;
+  accentHex: string;
+  bgToneHex: string;
+}
+
+export const STUDIO_CONCEPT_PREVIEWS: StudioConceptPreviewMeta[] = [
+  {
+    id: 'daylight_loft',
+    code: 'A',
+    labelAr: 'تصميم A: استوديو التحرير النهاري',
+    labelEn: 'Concept A: Daylight Editorial Loft',
+    subtitleAr: 'نوافذ ضوء طبيعي · طاولة غير متماثلة · مكتبة ونباتات بدون نيون',
+    subtitleEn: 'Natural daylight windows · Asymmetric L-desk · Wood & greenery, zero neon',
+    useCaseAr: 'مناسب للبرامج والحوارات والنشرات',
+    useCaseEn: 'For shows, news & editorial talk',
+    accentHex: '#B45309',
+    bgToneHex: '#E6DDD0',
+  },
+  {
+    id: 'brand_demo_stage',
+    code: 'C',
+    labelAr: 'تصميم C: منصة المنتجات والإعلانات',
+    labelEn: 'Concept C: Bright Brand & Demo Stage',
+    subtitleAr: 'بوديوم جانبي · منصة عرض منتج 3D مضيئة · شاشة بزاوية مكسورة',
+    subtitleEn: 'Side brand podium · Illuminated 3D product hero pedestal · Angled wall screen',
+    useCaseAr: 'مناسب للإعلانات واستعراض المنتجات',
+    useCaseEn: 'For commercial ads & product demos',
+    accentHex: '#0284C7',
+    bgToneHex: '#E4ECF4',
+  },
+];
+
+export function getStudioAnchorPlacements(setId: ActiveStudioSetId): {
+  A: AnchorSeatPlacement;
+  B: AnchorSeatPlacement;
+} {
+  if (setId === 'daylight_loft') {
+    return {
+      A: { position: [-0.34, 0, -0.05], rotationY: 0.30 },
+      B: { position: [0.76, 0, 0.14], rotationY: -0.44 },
+    };
+  }
+  if (setId === 'brand_demo_stage') {
+    return {
+      A: { position: [-0.06, 0, -0.04], rotationY: 0.18 },
+      B: { position: [0.84, 0, 0.10], rotationY: -0.32 },
+    };
+  }
+  return {
+    A: { position: [-0.62, 0, -0.02], rotationY: 0.14 },
+    B: { position: [0.62, 0, -0.02], rotationY: -0.14 },
+  };
+}
 
 export const CAMERA_SHOTS: CameraShotPreset[] = [
   {
@@ -792,4 +857,63 @@ export function getShowTheme(id: ShowThemeId): ShowTheme {
 
 export function getCameraShot(id: CameraShotId): CameraShotPreset {
   return CAMERA_SHOTS.find((c) => c.id === id) ?? CAMERA_SHOTS[0];
+}
+
+export function getCameraShotForSet(
+  id: CameraShotId,
+  setId: ActiveStudioSetId,
+): CameraShotPreset {
+  const base = getCameraShot(id);
+  if (setId !== 'daylight_loft' && setId !== 'brand_demo_stage') {
+    return base;
+  }
+
+  const seats = getStudioAnchorPlacements(setId);
+  const ax = seats.A.position[0];
+  const az = seats.A.position[2];
+  const bx = seats.B.position[0];
+  const bz = seats.B.position[2];
+  const midX = (ax + bx) * 0.5;
+
+  if (setId === 'daylight_loft') {
+    switch (id) {
+      case 'wide':
+        return { ...base, position: [0.16, 1.40, 3.24], target: [0.18, 0.98, 0.06], fov: 39 };
+      case 'twoShotTight':
+        return { ...base, position: [midX, 1.35, 2.34], target: [midX, 1.08, 0.06], fov: 35 };
+      case 'hostA':
+        return { ...base, position: [ax + 0.22, 1.32, az + 1.50], target: [ax, 1.15, az + 0.06], fov: 30 };
+      case 'hostB':
+        return { ...base, position: [bx - 0.26, 1.32, bz + 1.44], target: [bx, 1.15, bz + 0.06], fov: 30 };
+      case 'otsA':
+        return { ...base, position: [ax - 0.52, 1.36, az + 1.34], target: [bx, 1.14, bz + 0.04], fov: 32 };
+      case 'otsB':
+        return { ...base, position: [bx + 0.48, 1.36, bz + 1.34], target: [ax, 1.14, az + 0.04], fov: 32 };
+      case 'hero':
+        return { ...base, position: [-1.42, 1.44, 2.52], target: [0.22, 1.00, 0.06], fov: 37 };
+      case 'backWide':
+        return { ...base, position: [1.58, 1.94, 3.04], target: [0.14, 0.96, 0.04], fov: 40 };
+    }
+  }
+
+  // brand_demo_stage: frame left 3D product hero pedestal + right curved podium
+  switch (id) {
+    case 'wide':
+      return { ...base, position: [-0.26, 1.42, 3.42], target: [-0.22, 0.96, 0.06], fov: 40 };
+    case 'twoShotTight':
+      return { ...base, position: [midX - 0.08, 1.35, 2.28], target: [midX, 1.08, 0.06], fov: 34 };
+    case 'hostA':
+      return { ...base, position: [ax + 0.14, 1.32, az + 1.48], target: [ax, 1.15, az + 0.06], fov: 30 };
+    case 'hostB':
+      return { ...base, position: [bx - 0.22, 1.32, bz + 1.46], target: [bx, 1.15, bz + 0.06], fov: 30 };
+    case 'otsA':
+      return { ...base, position: [ax - 0.46, 1.36, az + 1.32], target: [bx, 1.14, bz + 0.04], fov: 32 };
+    case 'otsB':
+      return { ...base, position: [bx + 0.46, 1.36, bz + 1.32], target: [ax, 1.14, az + 0.04], fov: 32 };
+    case 'hero':
+      // Framing directly across the illuminated 3D product pedestal toward the anchors!
+      return { ...base, position: [-1.84, 1.36, 2.22], target: [-0.36, 0.96, 0.02], fov: 38 };
+    case 'backWide':
+      return { ...base, position: [1.62, 1.94, 3.12], target: [-0.24, 0.96, 0.04], fov: 41 };
+  }
 }

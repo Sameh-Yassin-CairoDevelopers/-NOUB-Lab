@@ -2,6 +2,7 @@ import React, { useEffect, useImperativeHandle, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import type {
+  ActiveStudioSetId,
   AnchorSlot,
   AnchorSlotConfig,
   BreakBumperType,
@@ -9,26 +10,43 @@ import type {
   CameraMotionId,
   CameraShotId,
   ShowTheme,
+  StudioConceptPreviewId,
   VisemeKeyframe,
 } from '../types/studio';
 import type { LangId } from './ThemeSystem';
 import { buildStudioEnvironmentScene } from '../engine/textures';
 import { createStudioAnchor, type StudioAnchorController } from '../studio/anchorRig';
 import { buildBroadcastStudio, type BroadcastStudioRig } from '../studio/buildBroadcastStudio';
-import { getCameraShot } from '../studio/showCatalog';
+import {
+  getCameraShotForSet,
+  getStudioAnchorPlacements,
+} from '../studio/showCatalog';
 import { getAnchorPersona } from '../studio/anchorCatalog';
 import { broadcastAudio } from '../studio/audioEngine';
 import { getTransparentCutout, loadCutoutDataUrl } from '../studio/imageCutout';
+
+export interface AudioMuxBenchmarkResult {
+  blobUrl: string;
+  sizeKb: number;
+  mimeType: string;
+  videoTracks: number;
+  audioTracks: number;
+  sampleRate: number;
+  durationSec: number;
+}
 
 export interface BroadcastViewportHandle {
   startRecording: (withMicAudio?: boolean) => Promise<boolean>;
   stopRecording: () => void;
   resetCamera: () => void;
+  runAudioMuxBenchmark: () => Promise<AudioMuxBenchmarkResult | null>;
 }
 
 export interface BroadcastViewportProps {
   lang: LangId;
   show: ShowTheme;
+  studioPreview: StudioConceptPreviewId;
+  reelsSafeGuide: boolean;
   slotA: AnchorSlotConfig;
   slotB: AnchorSlotConfig;
   activeSpeaker: AnchorSlot | null;
@@ -518,6 +536,8 @@ export const BroadcastViewport = React.forwardRef<BroadcastViewportHandle, Broad
     const {
       lang,
       show,
+      studioPreview,
+      reelsSafeGuide,
       slotA,
       slotB,
       activeSpeaker,
@@ -532,6 +552,9 @@ export const BroadcastViewport = React.forwardRef<BroadcastViewportHandle, Broad
       onRecordingTick,
       onRecordingError,
     } = props;
+
+    const activeSetId: ActiveStudioSetId =
+      studioPreview !== 'none' ? studioPreview : show.layoutId;
 
     const mountRef = useRef<HTMLDivElement | null>(null);
     const [loadingA, setLoadingA] = useState(true);
@@ -606,6 +629,7 @@ export const BroadcastViewport = React.forwardRef<BroadcastViewportHandle, Broad
       overlay,
       activeBreak,
       show,
+      activeSetId,
       lang,
       cameraShot,
       cameraMotion,
@@ -617,6 +641,7 @@ export const BroadcastViewport = React.forwardRef<BroadcastViewportHandle, Broad
       overlay,
       activeBreak,
       show,
+      activeSetId,
       lang,
       cameraShot,
       cameraMotion,
@@ -651,8 +676,12 @@ export const BroadcastViewport = React.forwardRef<BroadcastViewportHandle, Broad
     const micStreamRef = useRef<MediaStream | null>(null);
     const recordStartTimeRef = useRef<number>(0);
 
-    const applyShot = (shotId: CameraShotId, motion: CameraMotionId) => {
-      const preset = getCameraShot(shotId);
+    const applyShot = (
+      shotId: CameraShotId,
+      motion: CameraMotionId,
+      setId: ActiveStudioSetId = stateRef.current.activeSetId,
+    ) => {
+      const preset = getCameraShotForSet(shotId, setId);
       camBasePos.current.set(...preset.position);
       camBaseLook.current.set(...preset.target);
       camBaseFov.current = preset.fov;
@@ -674,7 +703,70 @@ export const BroadcastViewport = React.forwardRef<BroadcastViewportHandle, Broad
 
     useImperativeHandle(ref, () => ({
       resetCamera() {
-        applyShot(cameraShot, 'smooth');
+        applyShot(cameraShot, 'smooth', stateRef.current.activeSetId);
+      },
+      async runAudioMuxBenchmark() {
+        const glCanvas = rendererRef.current?.domElement;
+        if (!glCanvas || typeof MediaRecorder === 'undefined') return null;
+
+        broadcastAudio.unlockSpeech();
+        const benchCanvas = document.createElement('canvas');
+        benchCanvas.width = 640;
+        benchCanvas.height = 360;
+        const bCtx = benchCanvas.getContext('2d');
+        if (!bCtx) return null;
+
+        const stream = benchCanvas.captureStream(24);
+        const audioTracks = broadcastAudio.getRecordAudioTracks();
+        audioTracks.forEach((t) => stream.addTrack(t.clone()));
+
+        const mimeCandidates = [
+          'video/webm;codecs=vp9,opus',
+          'video/webm;codecs=vp8,opus',
+          'video/webm;codecs=vp8',
+          'video/webm',
+        ];
+        const chosenMime = mimeCandidates.find((m) => MediaRecorder.isTypeSupported(m)) ?? '';
+        const chunks: Blob[] = [];
+        const recorder = new MediaRecorder(
+          stream,
+          chosenMime ? { mimeType: chosenMime, videoBitsPerSecond: 1_500_000 } : undefined,
+        );
+        recorder.ondataavailable = (ev) => {
+          if (ev.data && ev.data.size > 0) chunks.push(ev.data);
+        };
+
+        const muxRes = broadcastAudio.playMuxTestSequence();
+        const drawTimer = window.setInterval(() => {
+          const gl = rendererRef.current?.domElement;
+          if (!gl) return;
+          bCtx.drawImage(gl, 0, 0, benchCanvas.width, benchCanvas.height);
+        }, 42);
+
+        return new Promise<AudioMuxBenchmarkResult | null>((resolve) => {
+          recorder.onstop = () => {
+            window.clearInterval(drawTimer);
+            const finalMime = recorder.mimeType || chosenMime || 'video/webm';
+            const blob = new Blob(chunks, { type: finalMime });
+            const blobUrl = URL.createObjectURL(blob);
+            const vTracks = stream.getVideoTracks().length;
+            const aTracks = stream.getAudioTracks().length;
+            stream.getTracks().forEach((t) => t.stop());
+            resolve({
+              blobUrl,
+              sizeKb: Math.round((blob.size / 1024) * 10) / 10,
+              mimeType: finalMime,
+              videoTracks: vTracks,
+              audioTracks: aTracks,
+              sampleRate: muxRes.sampleRate,
+              durationSec: 3.6,
+            });
+          };
+          recorder.start(250);
+          window.setTimeout(() => {
+            if (recorder.state !== 'inactive') recorder.stop();
+          }, 3600);
+        });
       },
       async startRecording(withMicAudio = false) {
         const glCanvas = rendererRef.current?.domElement;
@@ -1033,12 +1125,39 @@ export const BroadcastViewport = React.forwardRef<BroadcastViewportHandle, Broad
       };
     }, []);
 
-    // Switch among the 5 studio sets & 10 show themes instantaneously + adjust anchor seating
+    // Switch among the 5 classic sets + Concept A/C previews cleanly + reposition anchors
     useEffect(() => {
-      studioRef.current?.applyShowTheme(show, lang);
-      anchorARef.current?.setSeatMode(show.layoutId);
-      anchorBRef.current?.setSeatMode(show.layoutId);
-    }, [show, lang]);
+      studioRef.current?.applyShowTheme(show, lang, activeSetId);
+
+      const seatModeForRig = activeSetId === 'talk_lounge' ? 'talk_lounge' : show.layoutId;
+      anchorARef.current?.setSeatMode(seatModeForRig);
+      anchorBRef.current?.setSeatMode(seatModeForRig);
+
+      const seats = getStudioAnchorPlacements(activeSetId);
+      if (anchorARef.current) {
+        anchorARef.current.root.position.set(...seats.A.position);
+        anchorARef.current.root.rotation.y = seats.A.rotationY;
+      }
+      if (anchorBRef.current) {
+        anchorBRef.current.root.position.set(...seats.B.position);
+        anchorBRef.current.root.rotation.y = seats.B.rotationY;
+      }
+
+      if (sceneRef.current) {
+        const bgHex =
+          activeSetId === 'daylight_loft'
+            ? '#E6DDD0'
+            : activeSetId === 'brand_demo_stage'
+              ? '#E4ECF4'
+              : '#060d18';
+        (sceneRef.current.background as THREE.Color).set(bgHex);
+        if (sceneRef.current.fog instanceof THREE.Fog) {
+          sceneRef.current.fog.color.set(bgHex);
+        }
+      }
+
+      applyShot(cameraShot, 'smooth', activeSetId);
+    }, [show, lang, activeSetId]);
 
     // Sync 4B Sponsor 3D Side-Totem Display live
     useEffect(() => {
@@ -1062,8 +1181,8 @@ export const BroadcastViewport = React.forwardRef<BroadcastViewportHandle, Broad
 
     // Trigger choreographed Director Camera Shot switch
     useEffect(() => {
-      applyShot(cameraShot, cameraMotion);
-    }, [cameraShot, cameraMotion, cameraCutTick]);
+      applyShot(cameraShot, cameraMotion, activeSetId);
+    }, [cameraShot, cameraMotion, cameraCutTick, activeSetId]);
 
     // Load / hot-swap genuine Rocketbox Anchor A model
     useEffect(() => {
@@ -1087,8 +1206,9 @@ export const BroadcastViewport = React.forwardRef<BroadcastViewportHandle, Broad
             return;
           }
           anchorARef.current?.dispose();
-          ctrl.root.position.set(-0.62, 0, -0.02);
-          ctrl.root.rotation.y = 0.14;
+          const seats = getStudioAnchorPlacements(stateRef.current.activeSetId);
+          ctrl.root.position.set(...seats.A.position);
+          ctrl.root.rotation.y = seats.A.rotationY;
           sceneRef.current.add(ctrl.root);
           anchorARef.current = ctrl;
           anchorAPersonaIdRef.current = persona.id;
@@ -1133,8 +1253,9 @@ export const BroadcastViewport = React.forwardRef<BroadcastViewportHandle, Broad
             return;
           }
           anchorBRef.current?.dispose();
-          ctrl.root.position.set(0.62, 0, -0.02);
-          ctrl.root.rotation.y = -0.14;
+          const seats = getStudioAnchorPlacements(stateRef.current.activeSetId);
+          ctrl.root.position.set(...seats.B.position);
+          ctrl.root.rotation.y = seats.B.rotationY;
           sceneRef.current.add(ctrl.root);
           anchorBRef.current = ctrl;
           anchorBPersonaIdRef.current = persona.id;
@@ -1168,6 +1289,20 @@ export const BroadcastViewport = React.forwardRef<BroadcastViewportHandle, Broad
     return (
       <div className="relative w-full h-full overflow-hidden bg-[#060d18]">
         <div ref={mountRef} className="w-full h-full" />
+
+        {/* Non-destructive 9:16 Vertical Reels Safe Zone Guide */}
+        {reelsSafeGuide && (
+          <div className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center">
+            <div
+              className="relative h-full border-x-2 border-dashed border-amber-400/85 shadow-[0_0_0_9999px_rgba(3,7,18,0.52)]"
+              style={{ aspectRatio: '9 / 16', maxWidth: '100%' }}
+            >
+              <div className="absolute top-3 left-1/2 -translate-x-1/2 px-2.5 py-0.5 bg-amber-400 text-slate-950 text-[10px] font-black tracking-wide whitespace-nowrap rounded-sm shadow">
+                {lang === 'ar' ? 'إطار ريلز / شورتس 9:16' : '9:16 REELS SAFE ZONE'}
+              </div>
+            </div>
+          </div>
+        )}
 
         {loadingAnchors && (
           <div className="pointer-events-none absolute inset-0 flex items-center justify-center bg-[#060d18]/75 z-30">
