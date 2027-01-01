@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="ar" dir="rtl" data-theme="pharaonic">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#03263B" />
+    <title>NOUB TV — استوديو البث والإخراج ثلاثي الأبعاد</title>
+    <meta name="description" content="استوديو بث تلفزيوني ثلاثي الأبعاد خفيف لقناة نوب الفضائية مع 10 مذيعين و10 خلفيات برامج وتحريك حقيقي لعضلات الوجه وتسجيل الفيديو." />
+    <meta property="og:title" content="NOUB TV — استوديو البث والإخراج ثلاثي الأبعاد" />
+    <meta property="og:description" content="استوديو بث تلفزيوني ثلاثي الأبعاد خفيف لقناة نوب الفضائية مع 10 مذيعين و10 خلفيات برامج وتحريك حقيقي لعضلات الوجه وتسجيل الفيديو." />
+    <meta property="og:type" content="website" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Cairo:wght@500;600;700;800&family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans+Arabic:wght@300;400;500;600;700&display=swap"
+      rel="stylesheet"
+    />
+    <script>
+      (function () {
+        try {
+          var t = localStorage.getItem('neuroaxis-theme') || 'pharaonic';
+          var lang = localStorage.getItem('neuroaxis-lang') || 'ar';
+          var darks = { dark: '#08121E', crest_dark: '#0D1B2A', nile_emerald: '#071916' };
+          var metas = {
+            light: '#1D426E',
+            dark: '#08121E',
+            pharaonic: '#03263B',
+            crest_dark: '#0D1B2A',
+            crest_cream: '#0D1B2A',
+            nile_emerald: '#071916',
+          };
+          var root = document.documentElement;
+          root.setAttribute('data-theme', metas[t] ? t : 'pharaonic');
+          if (darks[t]) root.classList.add('dark');
+          else root.classList.remove('dark');
+          root.setAttribute('lang', lang === 'en' ? 'en' : 'ar');
+          root.setAttribute('dir', lang === 'en' ? 'ltr' : 'rtl');
+          var mc = document.querySelector('meta[name="theme-color"]');
+          if (mc) mc.setAttribute('content', metas[t] || '#03263B');
+        } catch (e) {}
+      })();
+    </script>
+    <script type="module" crossorigin src="./assets/index-LgfZEGPO.js"></script>
+    <link rel="stylesheet" crossorigin href="./assets/index-DdRn-W-a.css">
+  </head>
+  <body class="overflow-hidden select-none bg-[#071120]">
+    <div id="root">
+      <div id="github-pages-fallback" style="display:none; min-height: 100vh; background: #071120; color: #f1f5f9; font-family: 'Cairo', system-ui, sans-serif; direction: rtl; align-items: center; justify-content: center; padding: 24px;">
+        <div style="max-width: 580px; width: 100%; background: #0a172a; border: 1px solid #38bdf8; border-radius: 18px; padding: 28px; box-shadow: 0 25px 50px -12px rgba(0,0,0,0.6); text-align: center;">
+          <div style="font-size: 36px; margin-bottom: 10px;">📡</div>
+          <h1 style="font-size: 20px; font-weight: 800; color: #38bdf8; margin: 0 0 8px 0;">قناة نوب الفضائية — NOUB Lab</h1>
+          <p style="font-size: 13px; color: #94a3b8; margin: 0 0 16px 0;">
+            لتشغيل الاستوديو التفاعلي ثلاثي الأبعاد عبر GitHub Pages:
+          </p>
+          <div style="background: #060f1c; border: 1px solid #1e293b; border-radius: 12px; padding: 16px; text-align: right; font-size: 13px; line-height: 1.8; color: #e2e8f0; margin-bottom: 16px;">
+            <div style="font-weight: bold; color: #fbbf24; margin-bottom: 6px;">طريقة التشغيل المعتمدة في 30 ثانية:</div>
+            <div>1. افتح مستودعك على GitHub واضغط على <strong>Settings (الإعدادات)</strong>.</div>
+            <div>2. من القائمة الجانبية اختر <strong>Pages</strong>.</div>
+            <div>3. تحت <strong>Build and deployment → Source</strong> غيّر القائمة من <em>Deploy from a branch</em> إلى: <span style="color: #4ade80; font-weight: 800;">GitHub Actions</span>.</div>
+          </div>
+          <p style="font-size: 12px; color: #64748b; margin: 0;">
+            سيقوم نظام GitHub تلقائياً ببناء ونشر النسخة المجمّعة بالكامل في غضون دقيقة واحدة.
+          </p>
+        </div>
+      </div>
+    </div>
+    <script>
+      setTimeout(function () {
+        var root = document.getElementById('root');
+        var fallback = document.getElementById('github-pages-fallback');
+        if (root && !root.querySelector('canvas') && fallback) {
+          fallback.style.display = 'flex';
+        }
+      }, 3000);
+    </script>
+  </body>
+</html>
