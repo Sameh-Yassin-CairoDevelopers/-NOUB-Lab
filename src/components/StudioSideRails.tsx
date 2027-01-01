@@ -30,6 +30,7 @@ import {
 } from 'lucide-react';
 import type {
   ActiveDrawerId,
+  ActiveStudioSetId,
   AnchorSlot,
   AnchorSlotConfig,
   BreakBumperType,
@@ -37,10 +38,22 @@ import type {
   BroadcastSegment,
   CameraMotionId,
   CameraShotId,
+  ChairStyleSwapId,
+  CharacterCandidateId,
+  ComparisonCameraFocus,
+  DecorAddKind,
+  DecorElementKey,
+  DecorPlacementZone,
+  DeskFinishId,
+  DeskShapeSwapId,
   DialogueBeat,
+  FloorFinishId,
+  LightingMoodId,
   ShowTheme,
   ShowThemeId,
   StudioConceptPreviewId,
+  StudioDecorState,
+  WallToneId,
 } from '../types/studio';
 import {
   LanguageToggle,
@@ -56,6 +69,24 @@ import {
   STUDIO_CONCEPT_PREVIEWS,
   STUDIO_LAYOUT_META,
 } from '../studio/showCatalog';
+import {
+  CHAIR_STYLE_OPTIONS,
+  DECOR_ADD_CATALOG,
+  DESK_FINISH_OPTIONS,
+  DESK_SHAPE_OPTIONS,
+  FLOOR_FINISH_OPTIONS,
+  LIGHTING_MOOD_OPTIONS,
+  WALL_TONE_OPTIONS,
+  getAllowedZonesForKind,
+  getDecorAddMeta,
+  getVisibleElementControlsForSet,
+  resolveDecorPlacement,
+  type ResolvedPlacement,
+} from '../studio/decorCatalog';
+import {
+  CHARACTER_CANDIDATE_REPORTS,
+  OTHER_EVALUATED_PIPELINES,
+} from '../studio/characterComparisonData';
 import { ANCHOR_PERSONAS, getAnchorPersona } from '../studio/anchorCatalog';
 import { loadCutoutDataUrl } from '../studio/imageCutout';
 import type { AudioMuxBenchmarkResult } from './BroadcastViewport';
@@ -73,6 +104,21 @@ export interface StudioSideRailsProps {
   onSelectShow: (id: ShowThemeId) => void;
   studioPreview: StudioConceptPreviewId;
   onSelectStudioPreview: (id: StudioConceptPreviewId) => void;
+  decorState: StudioDecorState;
+  onToggleDecorElement: (key: DecorElementKey, visible: boolean) => void;
+  onShowAllDecorElements: () => void;
+  onAddDecorItem: (kind: DecorAddKind, zone: DecorPlacementZone, brandVariant?: '4b' | 'lambada' | 'noub') => void;
+  onUpdateDecorItemZone: (id: string, zone: DecorPlacementZone) => void;
+  onRemoveDecorItem: (id: string) => void;
+  onUpdateDecorSwaps: (patch: Partial<StudioDecorState['swaps']>) => void;
+  onResetDecor: () => void;
+  comparisonMode: boolean;
+  comparisonFocus: ComparisonCameraFocus;
+  comparisonSpeaking: 'all' | CharacterCandidateId | null;
+  onToggleComparisonMode: () => void;
+  onChangeComparisonFocus: (focus: ComparisonCameraFocus) => void;
+  onRunComparisonSpeech: (target: 'all' | CharacterCandidateId) => void;
+  onStopComparisonSpeech: () => void;
   reelsSafeGuide: boolean;
   onToggleReelsSafeGuide: () => void;
   slotA: AnchorSlotConfig;
@@ -193,6 +239,21 @@ export const StudioSideRails: React.FC<StudioSideRailsProps> = (props) => {
     onSelectShow,
     studioPreview,
     onSelectStudioPreview,
+    decorState,
+    onToggleDecorElement,
+    onShowAllDecorElements,
+    onAddDecorItem,
+    onUpdateDecorItemZone,
+    onRemoveDecorItem,
+    onUpdateDecorSwaps,
+    onResetDecor,
+    comparisonMode,
+    comparisonFocus,
+    comparisonSpeaking,
+    onToggleComparisonMode,
+    onChangeComparisonFocus,
+    onRunComparisonSpeech,
+    onStopComparisonSpeech,
     reelsSafeGuide,
     onToggleReelsSafeGuide,
     slotA,
@@ -254,6 +315,13 @@ export const StudioSideRails: React.FC<StudioSideRailsProps> = (props) => {
   const [muxResult, setMuxResult] = useState<AudioMuxBenchmarkResult | null>(null);
   const [speechTestLog, setSpeechTestLog] = useState<string | null>(null);
   const [audioCaps, setAudioCaps] = useState(() => broadcastAudio.inspectCapabilities());
+  const [studioTab, setStudioTab] = useState<'layouts' | 'elements' | 'add' | 'furniture'>('layouts');
+  const [selectedAddKind, setSelectedAddKind] = useState<DecorAddKind>('ad_banner');
+  const [selectedAddZone, setSelectedAddZone] = useState<DecorPlacementZone>('right_front');
+  const [selectedBannerBrand, setSelectedBannerBrand] = useState<'4b' | 'lambada' | 'noub'>('4b');
+
+  const activeSetId: ActiveStudioSetId =
+    studioPreview !== 'none' ? studioPreview : show.layoutId;
 
   useEffect(() => {
     if (activeDrawer === 'director') {
@@ -776,148 +844,713 @@ export const StudioSideRails: React.FC<StudioSideRailsProps> = (props) => {
               </>
             )}
 
-            {/* ================= TAB: 5 STUDIO SETS / 10 SHOWS + CONCEPT A & C PREVIEWS ================= */}
+            {/* ================= TAB: 5 STUDIO SETS + CONCEPT A & C + MODULAR DECOR CUSTOMIZER ================= */}
             {activeDrawer === 'studio' && (
-              <div className="space-y-3.5">
-                {/* Architectural Preview & Before/After Compare Card */}
-                <div className="p-3 rounded-xl bg-[#0b192c] border border-amber-400/55 space-y-2.5">
-                  <div className="flex items-center justify-between gap-2">
-                    <div>
-                      <div className="text-xs font-extrabold text-amber-300">
-                        {isAr ? 'معاينة التصاميم المعمارية الجديدة (A و C)' : 'New Studio Architecture Previews (A & C)'}
-                      </div>
-                      <div className="text-[10px] text-slate-300 mt-0.5">
-                        {isAr
-                          ? 'مقارنة فورية بدون مساس بالاستوديوهات الحالية'
-                          : 'Instant side-by-side compare with zero risk to existing sets'}
-                      </div>
-                    </div>
-                    {studioPreview !== 'none' && (
-                      <button
-                        type="button"
-                        onClick={() => onSelectStudioPreview('none')}
-                        className="px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-[10px] font-bold text-amber-200 flex items-center gap-1 shrink-0"
-                      >
-                        <RotateCcw className="w-3 h-3" />
-                        <span>{isAr ? 'العودة للأصلي' : 'Revert'}</span>
-                      </button>
-                    )}
-                  </div>
-
-                  <div className="grid grid-cols-1 gap-1.5">
+              <div className="space-y-3">
+                {/* 4 Clean Sub-Tabs inside Studio Drawer */}
+                <div className="grid grid-cols-4 gap-1 bg-slate-900/90 p-1 rounded-xl border border-slate-800">
+                  {([
+                    ['layouts', isAr ? 'القوالب' : 'Layouts'],
+                    ['elements', isAr ? 'العناصر' : 'Elements'],
+                    ['add', isAr ? 'إضافة ذكية' : 'Smart Add'],
+                    ['furniture', isAr ? 'الأثاث واللون' : 'Swaps'],
+                  ] as const).map(([tid, tLabel]) => (
                     <button
+                      key={tid}
                       type="button"
-                      onClick={() => onSelectStudioPreview('none')}
-                      className={`w-full text-start px-3 py-2 rounded-lg border text-xs font-bold transition-colors flex items-center justify-between ${
-                        studioPreview === 'none'
-                          ? 'bg-slate-800 border-white/75 text-white'
-                          : 'bg-slate-900/70 border-slate-800 text-slate-300 hover:border-slate-600'
+                      onClick={() => setStudioTab(tid)}
+                      className={`py-1.5 px-1 rounded-lg text-[10px] font-extrabold transition-colors truncate ${
+                        studioTab === tid
+                          ? 'bg-amber-400 text-slate-950'
+                          : 'text-slate-300 hover:bg-slate-800'
                       }`}
                     >
-                      <span>{isAr ? 'التصميم الحالي (الوضع الأصلي للبرنامج)' : 'Current Studio (Original Show Layout)'}</span>
-                      <span className="text-[10px] text-slate-400">
-                        {isAr ? STUDIO_LAYOUT_META[show.layoutId].labelAr : STUDIO_LAYOUT_META[show.layoutId].labelEn}
-                      </span>
+                      {tLabel}
                     </button>
-
-                    {STUDIO_CONCEPT_PREVIEWS.map((concept) => {
-                      const active = studioPreview === concept.id;
-                      return (
-                        <button
-                          key={concept.id}
-                          type="button"
-                          onClick={() => onSelectStudioPreview(concept.id)}
-                          className={`w-full text-start p-2.5 rounded-xl border transition-all ${
-                            active
-                              ? 'bg-slate-800/95 border-amber-300 shadow-lg'
-                              : 'bg-slate-900/70 border-slate-800 hover:border-slate-600'
-                          }`}
-                        >
-                          <div className="flex items-center gap-2.5">
-                            <span
-                              className="w-8 h-8 rounded-lg shrink-0 flex items-center justify-center font-black text-xs text-slate-950 border border-white/30"
-                              style={{ backgroundColor: concept.bgToneHex }}
-                            >
-                              {concept.code}
-                            </span>
-                            <div className="min-w-0 flex-1">
-                              <div className="text-xs font-extrabold text-white truncate">
-                                {isAr ? concept.labelAr : concept.labelEn}
-                              </div>
-                              <div className="text-[10px] text-amber-200/90 mt-0.5 truncate">
-                                {isAr ? concept.useCaseAr : concept.useCaseEn}
-                              </div>
-                            </div>
-                          </div>
-                          <div className="text-[10px] text-slate-300 mt-1.5 leading-relaxed">
-                            {isAr ? concept.subtitleAr : concept.subtitleEn}
-                          </div>
-                        </button>
-                      );
-                    })}
-                  </div>
-
-                  {/* Quick 9:16 Reels Safe-Frame Check */}
-                  <button
-                    type="button"
-                    onClick={onToggleReelsSafeGuide}
-                    className={`w-full py-1.5 px-2.5 rounded-lg border text-[11px] font-bold flex items-center justify-between ${
-                      reelsSafeGuide
-                        ? 'bg-amber-400 text-slate-950 border-amber-200'
-                        : 'bg-slate-900/80 border-slate-700 text-slate-200 hover:bg-slate-800'
-                    }`}
-                  >
-                    <span className="flex items-center gap-1.5">
-                      <Smartphone className="w-3.5 h-3.5" />
-                      <span>{isAr ? 'معاينة إطار ريلز 9:16 فوق الاستوديو' : 'Preview 9:16 Reels Vertical Safe Zone'}</span>
-                    </span>
-                    <span className="text-[10px] font-black">{reelsSafeGuide ? (isAr ? 'مفعل' : 'ON') : (isAr ? 'معطل' : 'OFF')}</span>
-                  </button>
+                  ))}
                 </div>
 
-                {/* Classic 10 Show Themes / 5 Sets */}
-                <div className="text-[11px] font-extrabold text-slate-300 px-0.5">
-                  {isAr ? 'قوالب البرامج الحالية (10 برامج / 5 استوديوهات)' : 'Existing Show Themes (10 Shows / 5 Sets)'}
-                </div>
-                <div className="grid grid-cols-1 gap-2">
-                  {SHOW_THEMES.map((item) => {
-                    const active = item.id === show.id;
-                    const layoutMeta = STUDIO_LAYOUT_META[item.layoutId];
-                    return (
-                      <button
-                        key={item.id}
-                        type="button"
-                        onClick={() => onSelectShow(item.id)}
-                        className={`w-full text-start p-3 rounded-xl border transition-all flex items-center gap-3 ${
-                          active
-                            ? 'bg-slate-800/95 border-white/70 shadow-lg'
-                            : 'bg-slate-900/65 border-slate-800 hover:border-slate-600'
-                        }`}
-                      >
-                        <span
-                          className="w-10 h-10 rounded-xl shrink-0 border border-white/20"
-                          style={{
-                            background: `linear-gradient(135deg, ${item.bgMidHex}, ${item.accentHex})`,
-                          }}
-                        />
-                        <div className="min-w-0 flex-1">
-                          <div className="text-xs font-extrabold text-white truncate">
-                            {isAr ? item.nameAr : item.nameEn}
+                {/* -------- SUB-TAB 1: CONCEPT A & C PREVIEWS + 10 SHOWS / 5 CLASSIC SETS -------- */}
+                {studioTab === 'layouts' && (
+                  <div className="space-y-3.5">
+                    <div className="p-3 rounded-xl bg-[#0b192c] border border-amber-400/55 space-y-2.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <div>
+                          <div className="text-xs font-extrabold text-amber-300">
+                            {isAr ? 'معاينة التصاميم المعمارية (A و C — تباين مطوّر)' : 'Architectural Previews (A & C v2 Contrast)'}
                           </div>
-                          <div className="text-[10px] font-semibold mt-0.5 truncate" style={{ color: item.accentHex }}>
-                            {isAr ? layoutMeta.labelAr : layoutMeta.labelEn}
+                          <div className="text-[10px] text-slate-300 mt-0.5">
+                            {isAr
+                              ? 'توازن لوني متباين بدون المساس بالاستوديوهات الخمسة الحالية'
+                              : 'Balanced material contrast with full non-destructive revert'}
                           </div>
                         </div>
+                        {studioPreview !== 'none' && (
+                          <button
+                            type="button"
+                            onClick={() => onSelectStudioPreview('none')}
+                            className="px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-[10px] font-bold text-amber-200 flex items-center gap-1 shrink-0"
+                          >
+                            <RotateCcw className="w-3 h-3" />
+                            <span>{isAr ? 'العودة للأصلي' : 'Revert'}</span>
+                          </button>
+                        )}
+                      </div>
+
+                      <div className="grid grid-cols-1 gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => onSelectStudioPreview('none')}
+                          className={`w-full text-start px-3 py-2 rounded-lg border text-xs font-bold transition-colors flex items-center justify-between ${
+                            studioPreview === 'none'
+                              ? 'bg-slate-800 border-white/75 text-white'
+                              : 'bg-slate-900/70 border-slate-800 text-slate-300 hover:border-slate-600'
+                          }`}
+                        >
+                          <span>{isAr ? 'التصميم الحالي (الوضع الأصلي للبرنامج)' : 'Current Studio (Original Show Layout)'}</span>
+                          <span className="text-[10px] text-slate-400">
+                            {isAr ? STUDIO_LAYOUT_META[show.layoutId].labelAr : STUDIO_LAYOUT_META[show.layoutId].labelEn}
+                          </span>
+                        </button>
+
+                        {STUDIO_CONCEPT_PREVIEWS.map((concept) => {
+                          const active = studioPreview === concept.id;
+                          return (
+                            <button
+                              key={concept.id}
+                              type="button"
+                              onClick={() => onSelectStudioPreview(concept.id)}
+                              className={`w-full text-start p-2.5 rounded-xl border transition-all ${
+                                active
+                                  ? 'bg-slate-800/95 border-amber-300 shadow-lg'
+                                  : 'bg-slate-900/70 border-slate-800 hover:border-slate-600'
+                              }`}
+                            >
+                              <div className="flex items-center gap-2.5">
+                                <span
+                                  className="w-8 h-8 rounded-lg shrink-0 flex items-center justify-center font-black text-xs text-white border border-white/30"
+                                  style={{ backgroundColor: concept.bgToneHex }}
+                                >
+                                  {concept.code}
+                                </span>
+                                <div className="min-w-0 flex-1">
+                                  <div className="text-xs font-extrabold text-white truncate">
+                                    {isAr ? concept.labelAr : concept.labelEn}
+                                  </div>
+                                  <div className="text-[10px] text-amber-200/90 mt-0.5 truncate">
+                                    {isAr ? concept.useCaseAr : concept.useCaseEn}
+                                  </div>
+                                </div>
+                              </div>
+                              <div className="text-[10px] text-slate-300 mt-1.5 leading-relaxed">
+                                {isAr ? concept.subtitleAr : concept.subtitleEn}
+                              </div>
+                            </button>
+                          );
+                        })}
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={onToggleReelsSafeGuide}
+                        className={`w-full py-1.5 px-2.5 rounded-lg border text-[11px] font-bold flex items-center justify-between ${
+                          reelsSafeGuide
+                            ? 'bg-amber-400 text-slate-950 border-amber-200'
+                            : 'bg-slate-900/80 border-slate-700 text-slate-200 hover:bg-slate-800'
+                        }`}
+                      >
+                        <span className="flex items-center gap-1.5">
+                          <Smartphone className="w-3.5 h-3.5" />
+                          <span>{isAr ? 'معاينة إطار ريلز 9:16 فوق الاستوديو' : 'Preview 9:16 Reels Vertical Safe Zone'}</span>
+                        </span>
+                        <span className="text-[10px] font-black">{reelsSafeGuide ? (isAr ? 'مفعل' : 'ON') : (isAr ? 'معطل' : 'OFF')}</span>
                       </button>
-                    );
-                  })}
-                </div>
+                    </div>
+
+                    <div className="text-[11px] font-extrabold text-slate-300 px-0.5">
+                      {isAr ? 'قوالب البرامج الحالية (10 برامج / 5 استوديوهات)' : 'Existing Show Themes (10 Shows / 5 Sets)'}
+                    </div>
+                    <div className="grid grid-cols-1 gap-2">
+                      {SHOW_THEMES.map((item) => {
+                        const active = item.id === show.id;
+                        const layoutMeta = STUDIO_LAYOUT_META[item.layoutId];
+                        return (
+                          <button
+                            key={item.id}
+                            type="button"
+                            onClick={() => onSelectShow(item.id)}
+                            className={`w-full text-start p-3 rounded-xl border transition-all flex items-center gap-3 ${
+                              active
+                                ? 'bg-slate-800/95 border-white/70 shadow-lg'
+                                : 'bg-slate-900/65 border-slate-800 hover:border-slate-600'
+                            }`}
+                          >
+                            <span
+                              className="w-10 h-10 rounded-xl shrink-0 border border-white/20"
+                              style={{
+                                background: `linear-gradient(135deg, ${item.bgMidHex}, ${item.accentHex})`,
+                              }}
+                            />
+                            <div className="min-w-0 flex-1">
+                              <div className="text-xs font-extrabold text-white truncate">
+                                {isAr ? item.nameAr : item.nameEn}
+                              </div>
+                              <div className="text-[10px] font-semibold mt-0.5 truncate" style={{ color: item.accentHex }}>
+                                {isAr ? layoutMeta.labelAr : layoutMeta.labelEn}
+                              </div>
+                            </div>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+
+                {/* -------- SUB-TAB 2: CHECKBOXES TO HIDE / RESTORE BUILT-IN STUDIO ELEMENTS -------- */}
+                {studioTab === 'elements' && (
+                  <div className="space-y-2.5">
+                    <div className="flex items-center justify-between px-0.5">
+                      <div>
+                        <div className="text-xs font-extrabold text-white">
+                          {isAr ? 'عناصر الاستوديو الحالية (إخفاء / استعادة)' : 'Built-In Elements (Toggle & Restore)'}
+                        </div>
+                        <div className="text-[10px] text-slate-400">
+                          {isAr
+                            ? 'عند إعادة التفعيل يرجع العنصر لمكانه الأصلي بدقة'
+                            : 'Re-checking restores every item to its exact original anchor'}
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={onShowAllDecorElements}
+                        className="px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-[10px] font-bold text-amber-300 shrink-0"
+                      >
+                        {isAr ? 'إظهار الكل' : 'Show All'}
+                      </button>
+                    </div>
+
+                    <div className="space-y-1.5">
+                      {getVisibleElementControlsForSet(activeSetId).map((el) => {
+                        const checked = decorState.visibility[el.key];
+                        return (
+                          <label
+                            key={el.key}
+                            className={`flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl border cursor-pointer transition-colors ${
+                              checked
+                                ? 'bg-slate-900/85 border-slate-700 text-slate-100'
+                                : 'bg-slate-950/70 border-slate-800/80 text-slate-400'
+                            }`}
+                          >
+                            <span className="text-xs font-bold">
+                              {isAr ? el.labelAr : el.labelEn}
+                            </span>
+                            <input
+                              type="checkbox"
+                              checked={checked}
+                              onChange={(e) => onToggleDecorElement(el.key, e.target.checked)}
+                              className="w-4 h-4 accent-amber-400 rounded cursor-pointer shrink-0"
+                            />
+                          </label>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+
+                {/* -------- SUB-TAB 3: SMART COLLISION-FREE ADD PROP & ZONE PICKER -------- */}
+                {studioTab === 'add' && (
+                  <div className="space-y-3">
+                    <div className="p-3 rounded-xl bg-slate-900/85 border border-slate-700/80 space-y-2.5">
+                      <div className="text-xs font-extrabold text-amber-300">
+                        {isAr ? '1) اختر نوع العنصر المتوافق مع الاستوديو' : '1) Choose Studio-Compatible Prop'}
+                      </div>
+                      <div className="grid grid-cols-2 gap-1.5">
+                        {DECOR_ADD_CATALOG.map((item) => {
+                          const isSelected = selectedAddKind === item.kind;
+                          const isRec = item.recommendedSets.includes(activeSetId);
+                          return (
+                            <button
+                              key={item.kind}
+                              type="button"
+                              onClick={() => {
+                                setSelectedAddKind(item.kind);
+                                const allowed = getAllowedZonesForKind(item.kind);
+                                if (!allowed.some((z) => z.id === selectedAddZone) && allowed[0]) {
+                                  setSelectedAddZone(allowed[0].id);
+                                }
+                              }}
+                              className={`text-start p-2 rounded-lg border transition-colors ${
+                                isSelected
+                                  ? 'bg-amber-400/20 border-amber-400 text-white'
+                                  : 'bg-slate-950/70 border-slate-800 text-slate-300 hover:border-slate-600'
+                              }`}
+                            >
+                              <div className="text-[11px] font-extrabold truncate">
+                                {isAr ? item.labelAr : item.labelEn}
+                              </div>
+                              <div className={`text-[9px] mt-0.5 truncate ${isRec ? 'text-emerald-300 font-bold' : 'text-slate-400'}`}>
+                                {isRec
+                                  ? isAr
+                                    ? '★ موصى به هنا'
+                                    : '★ Recommended here'
+                                  : isAr
+                                    ? 'متوافق عام'
+                                    : 'Studio compatible'}
+                              </div>
+                            </button>
+                          );
+                        })}
+                      </div>
+
+                      {selectedAddKind === 'ad_banner' && (
+                        <div className="space-y-1">
+                          <span className="text-[10px] font-bold text-slate-400 block">
+                            {isAr ? 'العلامة التجارية على البانر:' : 'Banner Brand Content:'}
+                          </span>
+                          <div className="grid grid-cols-3 gap-1">
+                            {([
+                              ['4b', '4B Smart'],
+                              ['lambada', isAr ? 'لمبادا' : 'Lambada'],
+                              ['noub', 'NOUB TV'],
+                            ] as const).map(([bv, label]) => (
+                              <button
+                                key={bv}
+                                type="button"
+                                onClick={() => setSelectedBannerBrand(bv)}
+                                className={`py-1 rounded text-[10px] font-extrabold border ${
+                                  selectedBannerBrand === bv
+                                    ? 'bg-sky-400 text-slate-950 border-sky-200'
+                                    : 'bg-slate-950 text-slate-300 border-slate-700'
+                                }`}
+                              >
+                                {label}
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+
+                      <div className="space-y-1.5">
+                        <div className="text-xs font-extrabold text-sky-300">
+                          {isAr ? '2) اختر المكان الدلالي (مضاد للتداخل تلقائياً)' : '2) Choose Spatial Zone (Collision-Safe)'}
+                        </div>
+                        <div className="grid grid-cols-2 gap-1.5">
+                          {getAllowedZonesForKind(selectedAddKind).map((z) => {
+                            const active = selectedAddZone === z.id;
+                            return (
+                              <button
+                                key={z.id}
+                                type="button"
+                                onClick={() => setSelectedAddZone(z.id)}
+                                className={`px-2 py-1.5 rounded-lg text-[10px] font-bold border text-start ${
+                                  active
+                                    ? 'bg-sky-500 text-slate-950 border-sky-200'
+                                    : 'bg-slate-950/75 text-slate-300 border-slate-800 hover:border-slate-600'
+                                }`}
+                              >
+                                {isAr ? z.labelAr : z.labelEn}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={() =>
+                          onAddDecorItem(
+                            selectedAddKind,
+                            selectedAddZone,
+                            selectedAddKind === 'ad_banner' ? selectedBannerBrand : undefined,
+                          )
+                        }
+                        className="w-full py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-black flex items-center justify-center gap-1.5 shadow"
+                      >
+                        <Plus className="w-4 h-4" />
+                        <span>{isAr ? 'إضافة العنصر للاستوديو الآن' : 'Add Element to Studio'}</span>
+                      </button>
+                    </div>
+
+                    {/* Active Added Props List */}
+                    <div className="space-y-1.5">
+                      <div className="flex items-center justify-between text-[11px] font-extrabold text-slate-300">
+                        <span>
+                          {isAr
+                            ? `العناصر المضافة (${decorState.addedItems.length})`
+                            : `Placed Custom Items (${decorState.addedItems.length})`}
+                        </span>
+                        {decorState.addedItems.length > 0 && (
+                          <button
+                            type="button"
+                            onClick={onResetDecor}
+                            className="text-[10px] text-amber-300 hover:text-amber-200"
+                          >
+                            {isAr ? 'حذف الكل' : 'Clear All'}
+                          </button>
+                        )}
+                      </div>
+
+                      {decorState.addedItems.length === 0 ? (
+                        <div className="text-[10px] text-slate-400 bg-slate-950/60 border border-slate-800 rounded-lg p-2.5 text-center">
+                          {isAr
+                            ? 'لم يتم إضافة عناصر بعد — اختر نوع العنصر وموضعه واضغط إضافة.'
+                            : 'No custom props placed yet — select a prop and zone above.'}
+                        </div>
+                      ) : (
+                        (() => {
+                          const resolvedList: ResolvedPlacement[] = [];
+                          return decorState.addedItems.map((it) => {
+                            const meta = getDecorAddMeta(it.kind);
+                            const res = resolveDecorPlacement(it, resolvedList, activeSetId);
+                            resolvedList.push(res);
+                            return (
+                              <div
+                                key={it.id}
+                                className="p-2 rounded-xl bg-slate-900/80 border border-slate-700/80 space-y-1.5"
+                              >
+                                <div className="flex items-center justify-between gap-2">
+                                  <span className="text-[11px] font-extrabold text-white truncate">
+                                    {isAr ? meta.labelAr : meta.labelEn}
+                                    {it.brandVariant ? ` (${it.brandVariant.toUpperCase()})` : ''}
+                                  </span>
+                                  <button
+                                    type="button"
+                                    onClick={() => onRemoveDecorItem(it.id)}
+                                    className="p-1 rounded text-slate-400 hover:text-red-400"
+                                  >
+                                    <Trash2 className="w-3.5 h-3.5" />
+                                  </button>
+                                </div>
+                                <div className="flex items-center gap-1.5">
+                                  <select
+                                    value={it.zone}
+                                    onChange={(e) =>
+                                      onUpdateDecorItemZone(it.id, e.target.value as DecorPlacementZone)
+                                    }
+                                    className="flex-1 px-2 py-1 rounded bg-slate-950 border border-slate-700 text-[10px] text-slate-200"
+                                  >
+                                    {getAllowedZonesForKind(it.kind).map((z) => (
+                                      <option key={z.id} value={z.id}>
+                                        {isAr ? z.labelAr : z.labelEn}
+                                      </option>
+                                    ))}
+                                  </select>
+                                  {res.adjustedForCollision && (
+                                    <span className="text-[9px] text-amber-300 font-bold shrink-0">
+                                      {isAr ? 'مُزاح تلقائياً لمنع التصادم' : 'Auto-nudged'}
+                                    </span>
+                                  )}
+                                </div>
+                              </div>
+                            );
+                          });
+                        })()
+                      )}
+                    </div>
+                  </div>
+                )}
+
+                {/* -------- SUB-TAB 4: FURNITURE SWAPS, MATERIALS & LIGHTING MOODS -------- */}
+                {studioTab === 'furniture' && (
+                  <div className="space-y-3">
+                    <div className="p-3 rounded-xl bg-slate-900/80 border border-slate-800 space-y-2.5">
+                      <label className="block space-y-1">
+                        <span className="text-[11px] font-extrabold text-slate-200">
+                          {isAr ? 'شكل المكتب / الطاولة' : 'Desk / Table Shape'}
+                        </span>
+                        <select
+                          value={decorState.swaps.deskShape}
+                          onChange={(e) =>
+                            onUpdateDecorSwaps({ deskShape: e.target.value as DeskShapeSwapId })
+                          }
+                          className="w-full px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-xs text-white"
+                        >
+                          {DESK_SHAPE_OPTIONS.map((o) => (
+                            <option key={o.id} value={o.id}>
+                              {isAr ? o.labelAr : o.labelEn}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+
+                      <label className="block space-y-1">
+                        <span className="text-[11px] font-extrabold text-slate-200">
+                          {isAr ? 'طراز كراسي المذيعين' : 'Anchor Chairs Style'}
+                        </span>
+                        <select
+                          value={decorState.swaps.chairStyle}
+                          onChange={(e) =>
+                            onUpdateDecorSwaps({ chairStyle: e.target.value as ChairStyleSwapId })
+                          }
+                          className="w-full px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-xs text-white"
+                        >
+                          {CHAIR_STYLE_OPTIONS.map((o) => (
+                            <option key={o.id} value={o.id}>
+                              {isAr ? o.labelAr : o.labelEn}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+
+                      {/* Desk Material Swatches */}
+                      <div className="space-y-1">
+                        <span className="text-[11px] font-extrabold text-slate-200 block">
+                          {isAr ? 'خامة ولون سطح الطاولة' : 'Desk Surface Finish'}
+                        </span>
+                        <div className="grid grid-cols-5 gap-1">
+                          {DESK_FINISH_OPTIONS.map((opt) => (
+                            <button
+                              key={opt.id}
+                              type="button"
+                              onClick={() => onUpdateDecorSwaps({ deskFinish: opt.id as DeskFinishId })}
+                              className={`p-1.5 rounded-lg border flex flex-col items-center gap-1 ${
+                                decorState.swaps.deskFinish === opt.id
+                                  ? 'border-amber-400 bg-slate-800'
+                                  : 'border-slate-800 bg-slate-950'
+                              }`}
+                            >
+                              <span
+                                className="w-5 h-5 rounded-full border border-white/30"
+                                style={{ backgroundColor: opt.swatch }}
+                              />
+                              <span className="text-[8px] text-slate-300 truncate w-full text-center">
+                                {isAr ? opt.labelAr : opt.labelEn}
+                              </span>
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+
+                      {/* Floor Material Swatches */}
+                      <div className="space-y-1">
+                        <span className="text-[11px] font-extrabold text-slate-200 block">
+                          {isAr ? 'خامة ولون الأرضية' : 'Studio Floor Finish'}
+                        </span>
+                        <div className="grid grid-cols-5 gap-1">
+                          {FLOOR_FINISH_OPTIONS.map((opt) => (
+                            <button
+                              key={opt.id}
+                              type="button"
+                              onClick={() => onUpdateDecorSwaps({ floorFinish: opt.id as FloorFinishId })}
+                              className={`p-1.5 rounded-lg border flex flex-col items-center gap-1 ${
+                                decorState.swaps.floorFinish === opt.id
+                                  ? 'border-amber-400 bg-slate-800'
+                                  : 'border-slate-800 bg-slate-950'
+                              }`}
+                            >
+                              <span
+                                className="w-5 h-5 rounded-full border border-white/30"
+                                style={{ backgroundColor: opt.swatch }}
+                              />
+                              <span className="text-[8px] text-slate-300 truncate w-full text-center">
+                                {isAr ? opt.labelAr : opt.labelEn}
+                              </span>
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+
+                      {/* Wall Tone Swatches */}
+                      <div className="space-y-1">
+                        <span className="text-[11px] font-extrabold text-slate-200 block">
+                          {isAr ? 'درجة الخلفية والجدار' : 'Architectural Wall Tone'}
+                        </span>
+                        <div className="grid grid-cols-5 gap-1">
+                          {WALL_TONE_OPTIONS.map((opt) => (
+                            <button
+                              key={opt.id}
+                              type="button"
+                              onClick={() => onUpdateDecorSwaps({ wallTone: opt.id as WallToneId })}
+                              className={`p-1.5 rounded-lg border flex flex-col items-center gap-1 ${
+                                decorState.swaps.wallTone === opt.id
+                                  ? 'border-amber-400 bg-slate-800'
+                                  : 'border-slate-800 bg-slate-950'
+                              }`}
+                            >
+                              <span
+                                className="w-5 h-5 rounded-full border border-white/30"
+                                style={{ backgroundColor: opt.swatch }}
+                              />
+                              <span className="text-[8px] text-slate-300 truncate w-full text-center">
+                                {isAr ? opt.labelAr : opt.labelEn}
+                              </span>
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+
+                      <label className="block space-y-1">
+                        <span className="text-[11px] font-extrabold text-slate-200">
+                          {isAr ? 'أجواء الإضاءة وتباين الظلال' : 'Studio Lighting & Contrast Mood'}
+                        </span>
+                        <select
+                          value={decorState.swaps.lightingMood}
+                          onChange={(e) =>
+                            onUpdateDecorSwaps({ lightingMood: e.target.value as LightingMoodId })
+                          }
+                          className="w-full px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-xs text-white"
+                        >
+                          {LIGHTING_MOOD_OPTIONS.map((o) => (
+                            <option key={o.id} value={o.id}>
+                              {isAr ? o.labelAr : o.labelEn}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={onResetDecor}
+                      className="w-full py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-600 text-xs font-extrabold text-amber-300 flex items-center justify-center gap-1.5"
+                    >
+                      <RotateCcw className="w-3.5 h-3.5" />
+                      <span>{isAr ? 'إعادة ضبط الديكور للوضع الأصلي' : 'Reset All Custom Decor'}</span>
+                    </button>
+                  </div>
+                )}
               </div>
             )}
 
-            {/* ================= TAB: 12 REAL-SUITED ANCHORS ================= */}
+            {/* ================= TAB: 12 REAL-SUITED ANCHORS + STEP 3 COMPARISON LAB ================= */}
             {activeDrawer === 'anchors' && (
               <div className="space-y-3">
+                {/* Step 3: Side-by-Side 3-Candidate Character Comparison Stage Card */}
+                <div className="p-3 rounded-xl bg-[#0b192c] border border-sky-400/55 space-y-2.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <div>
+                      <div className="text-xs font-extrabold text-sky-300">
+                        {isAr ? 'مختبر مقارنة الشخصيات (3 نماذج جنباً إلى جنب)' : '3-Candidate Character Comparison Lab'}
+                      </div>
+                      <div className="text-[10px] text-slate-300 mt-0.5">
+                        {isAr
+                          ? 'مقارنة حيادية تحت نفس الإضاءة والزاوية والارتفاع وحركة الشفاه'
+                          : 'Equal daylight lighting, seated eye-level & synced lip-sync'}
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={onToggleComparisonMode}
+                      className={`px-2.5 py-1.5 rounded-lg text-[11px] font-black shrink-0 ${
+                        comparisonMode
+                          ? 'bg-red-600 hover:bg-red-500 text-white'
+                          : 'bg-sky-400 hover:bg-sky-300 text-slate-950'
+                      }`}
+                    >
+                      {comparisonMode
+                        ? isAr
+                          ? 'خروج للاستوديو'
+                          : 'Exit Lab'
+                        : isAr
+                          ? 'تشغيل المقارنة'
+                          : 'Launch Lab'}
+                    </button>
+                  </div>
+
+                  {comparisonMode && (
+                    <div className="space-y-2 pt-1 border-t border-slate-700/80">
+                      {/* Camera Focus Buttons */}
+                      <div className="grid grid-cols-4 gap-1">
+                        {([
+                          ['all', isAr ? 'الثلاثة معاً' : 'All 3'],
+                          ['baseline_rocketbox', isAr ? '1 الحالي' : '1 Base'],
+                          ['enhanced_rocketbox', isAr ? '2 المطوّر' : '2 Plus'],
+                          ['rpm_stylized_pro', isAr ? '3 RPM' : '3 RPM'],
+                        ] as const).map(([fid, fLabel]) => (
+                          <button
+                            key={fid}
+                            type="button"
+                            onClick={() => onChangeComparisonFocus(fid)}
+                            className={`py-1.5 rounded-md text-[10px] font-extrabold border ${
+                              comparisonFocus === fid
+                                ? 'bg-amber-400 text-slate-950 border-amber-200'
+                                : 'bg-slate-900 text-slate-200 border-slate-700 hover:bg-slate-800'
+                            }`}
+                          >
+                            {fLabel}
+                          </button>
+                        ))}
+                      </div>
+
+                      {/* Synchronized Lip-Sync & Gesture Playback */}
+                      <div className="flex gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            comparisonSpeaking
+                              ? onStopComparisonSpeech()
+                              : onRunComparisonSpeech('all')
+                          }
+                          className={`flex-1 py-1.5 rounded-lg text-[11px] font-black flex items-center justify-center gap-1.5 ${
+                            comparisonSpeaking
+                              ? 'bg-red-600 text-white'
+                              : 'bg-emerald-500 hover:bg-emerald-400 text-slate-950'
+                          }`}
+                        >
+                          {comparisonSpeaking ? (
+                            <>
+                              <Square className="w-3.5 h-3.5 fill-current" />
+                              <span>{isAr ? 'إيقاف الاختبار' : 'Stop Test'}</span>
+                            </>
+                          ) : (
+                            <>
+                              <Play className="w-3.5 h-3.5" />
+                              <span>{isAr ? 'اختبار نطق وحركة للثلاثة معاً' : 'Sync Speak & Gesture All 3'}</span>
+                            </>
+                          )}
+                        </button>
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Honest Engineering Scorecard Table */}
+                  <div className="space-y-1.5">
+                    {CHARACTER_CANDIDATE_REPORTS.map((rep) => (
+                      <div
+                        key={rep.id}
+                        className="p-2 rounded-lg bg-slate-950/85 border border-slate-800 space-y-1"
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-[11px] font-extrabold text-white truncate">
+                            {isAr ? rep.titleAr : rep.titleEn}
+                          </span>
+                          <span
+                            className={`px-1.5 py-0.5 rounded text-[9px] font-black shrink-0 ${
+                              rep.commercialSafe
+                                ? 'bg-emerald-500/20 text-emerald-300'
+                                : 'bg-amber-500/20 text-amber-300'
+                            }`}
+                          >
+                            {rep.commercialSafe
+                              ? isAr
+                                ? 'تجاري MIT'
+                                : 'Commercial MIT'
+                              : isAr
+                                ? 'ترخيص مقيد CC-NC'
+                                : 'NC Sample License'}
+                          </span>
+                        </div>
+                        <div className="text-[9px] font-mono text-sky-300/90">
+                          {rep.triangles.toLocaleString()} tris · {rep.fileSizeMb} MB · {rep.meshCount} meshes · {rep.boneCount} bones · {rep.morphCount} morphs
+                        </div>
+                        <div className="text-[10px] text-emerald-200/90 leading-snug">
+                          + {(isAr ? rep.highlightsAr : rep.highlightsEn).join(' · ')}
+                        </div>
+                        <div className="text-[9px] text-amber-200/80 leading-snug">
+                          − {isAr ? rep.tradeoffsAr : rep.tradeoffsEn}
+                        </div>
+                      </div>
+                    ))}
+                    <div className="p-2 rounded-lg bg-slate-900/60 border border-slate-800/80 text-[9px] text-slate-300 space-y-0.5">
+                      {OTHER_EVALUATED_PIPELINES.map((n) => (
+                        <div key={n.name}>
+                          <span className="font-bold text-white">{n.name}</span> ({n.sizeNote} · {isAr ? n.licenseAr : n.licenseEn}): {isAr ? n.verdictAr : n.verdictEn}
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+
                 {/* Slot A / Slot B Toggle */}
                 <div className="grid grid-cols-2 gap-1.5 bg-slate-900/80 p-1 rounded-xl border border-slate-800">
                   <button

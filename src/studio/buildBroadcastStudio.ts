@@ -1,5 +1,11 @@
 import * as THREE from 'three';
-import type { ActiveStudioSetId, ShowTheme } from '../types/studio';
+import type {
+  ActiveStudioSetId,
+  DecorElementKey,
+  ShowTheme,
+  StudioDecorItem,
+  StudioDecorState,
+} from '../types/studio';
 import type { LangId } from '../components/ThemeSystem';
 import { createBrushedMetalTexture } from '../engine/textures';
 import {
@@ -11,10 +17,13 @@ import {
   createSponsorMugTexture,
   createSponsorScreenTexture,
 } from './studioBackdrops';
+import { getStudioAnchorPlacements } from './showCatalog';
+import { resolveDecorPlacement, type ResolvedPlacement } from './decorCatalog';
 
 export interface BroadcastStudioRig {
   root: THREE.Group;
   applyShowTheme: (show: ShowTheme, lang: LangId, activeSetOverride?: ActiveStudioSetId) => void;
+  applyDecorState: (decor: StudioDecorState) => void;
   updateSponsorScreen: (opts: {
     visible: boolean;
     accentHex: string;
@@ -504,6 +513,36 @@ export function buildBroadcastStudio(
   const deskZ = 0.56;
   const deskH = 0.80;
 
+  const makeEmptyBucket = (): Record<DecorElementKey, THREE.Object3D[]> => ({
+    desk: [],
+    chairs: [],
+    mainScreen: [],
+    sideScreens: [],
+    bookcase: [],
+    plants: [],
+    lamps: [],
+    mugs: [],
+    micsTablets: [],
+    productStage: [],
+  });
+  const setBuckets: Record<ActiveStudioSetId, Record<DecorElementKey, THREE.Object3D[]>> = {
+    curved_news: makeEmptyBucket(),
+    weather_glass: makeEmptyBucket(),
+    sports_arena: makeEmptyBucket(),
+    talk_lounge: makeEmptyBucket(),
+    tech_lab: makeEmptyBucket(),
+    daylight_loft: makeEmptyBucket(),
+    brand_demo_stage: makeEmptyBucket(),
+  };
+  const tag = <T extends THREE.Object3D>(
+    setId: ActiveStudioSetId,
+    key: DecorElementKey,
+    obj: T,
+  ): T => {
+    setBuckets[setId][key].push(obj);
+    return obj;
+  };
+
   // ===========================================================================
   // SET 1: curved_news — Classic Panoramic Curved LED Newsroom
   // ===========================================================================
@@ -532,7 +571,7 @@ export function buildBroadcastStudio(
     flipCylinderUvX(wallGeo);
     const ledWall = new THREE.Mesh(wallGeo, sharedWallMat);
     ledWall.position.set(0, wallH / 2 - 0.02, 0.45);
-    setCurvedNews.add(ledWall);
+    setCurvedNews.add(tag('curved_news', 'mainScreen', ledWall));
 
     const bezelGeo = track(new THREE.TorusGeometry(wallR - 0.02, 0.032, 8, 64, wallArc));
     const topBezel = new THREE.Mesh(bezelGeo, metalMat);
@@ -591,7 +630,7 @@ export function buildBroadcastStudio(
     const deskTop = new THREE.Mesh(deskTopGeo, deskGlassMat);
     deskTop.rotation.x = Math.PI / 2;
     deskTop.position.set(0, deskH + 0.018, deskZ + 0.02);
-    setCurvedNews.add(deskTop);
+    setCurvedNews.add(tag('curved_news', 'desk', deskTop));
 
     const frontCurve = new THREE.CatmullRomCurve3([
       new THREE.Vector3(-1.32, 0, deskZ - 0.04),
@@ -603,35 +642,35 @@ export function buildBroadcastStudio(
     const trimGeo = track(new THREE.TubeGeometry(frontCurve, 40, 0.014, 8, false));
     const topTrim = new THREE.Mesh(trimGeo, goldTrimMat);
     topTrim.position.y = deskH - 0.02;
-    setCurvedNews.add(topTrim);
+    setCurvedNews.add(tag('curved_news', 'desk', topTrim));
     const ledRail = new THREE.Mesh(trimGeo, ledAccentMat);
     ledRail.position.y = deskH - 0.048;
-    setCurvedNews.add(ledRail);
+    setCurvedNews.add(tag('curved_news', 'desk', ledRail));
     const botLedRail = new THREE.Mesh(trimGeo, ledAccentMat);
     botLedRail.position.y = 0.06;
-    setCurvedNews.add(botLedRail);
+    setCurvedNews.add(tag('curved_news', 'desk', botLedRail));
 
     const frontSegGeo = track(
       new THREE.CylinderGeometry(1.72, 1.66, deskH - 0.04, 48, 1, true, -0.82, 1.64),
     );
     const deskFront = new THREE.Mesh(frontSegGeo, deskFrontMat);
     deskFront.position.set(0, (deskH - 0.04) / 2, deskZ - 1.38);
-    setCurvedNews.add(deskFront);
+    setCurvedNews.add(tag('curved_news', 'desk', deskFront));
 
     const backing = new THREE.Mesh(track(new THREE.BoxGeometry(2.58, deskH - 0.06, 0.34)), darkWoodMat);
     backing.position.set(0, (deskH - 0.06) / 2, deskZ + 0.04);
-    setCurvedNews.add(backing);
+    setCurvedNews.add(tag('curved_news', 'desk', backing));
 
-    setCurvedNews.add(buildDeskMic(-0.26, deskH + 0.015, deskZ - 0.02, 0.48, metalMat));
-    setCurvedNews.add(buildDeskMic(0.26, deskH + 0.015, deskZ - 0.02, -0.48, metalMat));
-    setCurvedNews.add(buildScriptTablet(-0.62, deskH + 0.012, deskZ - 0.14, 0.14, ledAccentMat));
-    setCurvedNews.add(buildScriptTablet(0.62, deskH + 0.012, deskZ - 0.14, -0.14, ledAccentMat));
+    setCurvedNews.add(tag('curved_news', 'micsTablets', buildDeskMic(-0.26, deskH + 0.015, deskZ - 0.02, 0.48, metalMat)));
+    setCurvedNews.add(tag('curved_news', 'micsTablets', buildDeskMic(0.26, deskH + 0.015, deskZ - 0.02, -0.48, metalMat)));
+    setCurvedNews.add(tag('curved_news', 'micsTablets', buildScriptTablet(-0.62, deskH + 0.012, deskZ - 0.14, 0.14, ledAccentMat)));
+    setCurvedNews.add(tag('curved_news', 'micsTablets', buildScriptTablet(0.62, deskH + 0.012, deskZ - 0.14, -0.14, ledAccentMat)));
 
-    setCurvedNews.add(buildBrandedMug(-0.92, deskH + 0.022, deskZ - 0.12, -0.35));
-    setCurvedNews.add(buildBrandedMug(0.92, deskH + 0.022, deskZ - 0.12, 0.35));
+    setCurvedNews.add(tag('curved_news', 'mugs', buildBrandedMug(-0.92, deskH + 0.022, deskZ - 0.12, -0.35)));
+    setCurvedNews.add(tag('curved_news', 'mugs', buildBrandedMug(0.92, deskH + 0.022, deskZ - 0.12, 0.35)));
 
-    setCurvedNews.add(buildExecutiveChair(leatherMat, metalMat, -0.62, -0.02, 0.14));
-    setCurvedNews.add(buildExecutiveChair(leatherMat, metalMat, 0.62, -0.02, -0.14));
+    setCurvedNews.add(tag('curved_news', 'chairs', buildExecutiveChair(leatherMat, metalMat, -0.62, -0.02, 0.14)));
+    setCurvedNews.add(tag('curved_news', 'chairs', buildExecutiveChair(leatherMat, metalMat, 0.62, -0.02, -0.14)));
 
     for (const lx of [-1.45, 0, 1.45]) {
       const bar = new THREE.Mesh(
@@ -640,7 +679,7 @@ export function buildBroadcastStudio(
       );
       bar.position.set(lx, 2.95, 0.6);
       bar.rotation.x = 0.25;
-      setCurvedNews.add(bar);
+      setCurvedNews.add(tag('curved_news', 'lamps', bar));
     }
   }
 
@@ -668,7 +707,7 @@ export function buildBroadcastStudio(
     flipCylinderUvX(skyGeo);
     const skyWall = new THREE.Mesh(skyGeo, sharedWallMat);
     skyWall.position.set(0, skyH / 2 - 0.02, 0.35);
-    setWeatherGlass.add(skyWall);
+    setWeatherGlass.add(tag('weather_glass', 'mainScreen', skyWall));
 
     // Bright champagne-steel atrium mullions offset from center so NOUB TV stays unobstructed
     const mullionMat = track(new THREE.MeshStandardMaterial({ color: 0xcbd5e1, roughness: 0.28, metalness: 0.78 }));
@@ -679,7 +718,7 @@ export function buildBroadcastStudio(
       const mullion = new THREE.Mesh(track(new THREE.BoxGeometry(0.085, skyH, 0.14)), mullionMat);
       mullion.position.set(mx, skyH / 2 - 0.02, mz);
       mullion.lookAt(0, skyH / 2 - 0.02, 0.35);
-      setWeatherGlass.add(mullion);
+      setWeatherGlass.add(tag('weather_glass', 'bookcase', mullion));
     }
     for (const ty of [0.92, 2.55, 3.85]) {
       const transGeo = track(new THREE.TorusGeometry(skyR - 0.25, 0.04, 8, 56, skyArc));
@@ -687,7 +726,7 @@ export function buildBroadcastStudio(
       trans.rotation.x = Math.PI / 2;
       trans.rotation.z = -Math.PI / 2 - skyArc / 2;
       trans.position.set(0, ty, 0.35);
-      setWeatherGlass.add(trans);
+      setWeatherGlass.add(tag('weather_glass', 'bookcase', trans));
     }
 
     // Light oak-slat & white quartz morning/weather desk
@@ -696,14 +735,14 @@ export function buildBroadcastStudio(
       frostedWhiteMat,
     );
     deskTop.position.set(0, deskH + 0.015, deskZ + 0.06);
-    setWeatherGlass.add(deskTop);
+    setWeatherGlass.add(tag('weather_glass', 'desk', deskTop));
 
     const deskBody = new THREE.Mesh(
       track(new THREE.BoxGeometry(2.50, deskH - 0.02, 0.56)),
       warmOakMat,
     );
     deskBody.position.set(0, (deskH - 0.02) / 2, deskZ + 0.06);
-    setWeatherGlass.add(deskBody);
+    setWeatherGlass.add(tag('weather_glass', 'desk', deskBody));
 
     // Architectural vertical oak slats across front facade
     for (let i = -11; i <= 11; i++) {
@@ -712,37 +751,37 @@ export function buildBroadcastStudio(
         darkWoodMat,
       );
       slat.position.set(i * 0.105, deskH / 2, deskZ + 0.35);
-      setWeatherGlass.add(slat);
+      setWeatherGlass.add(tag('weather_glass', 'desk', slat));
     }
     const frontEmblem = new THREE.Mesh(track(new THREE.PlaneGeometry(1.15, 0.28)), deskFrontMat);
     frontEmblem.position.set(0, deskH - 0.20, deskZ + 0.38);
-    setWeatherGlass.add(frontEmblem);
+    setWeatherGlass.add(tag('weather_glass', 'desk', frontEmblem));
 
-    setWeatherGlass.add(buildDeskMic(-0.26, deskH + 0.045, deskZ - 0.04, 0.45, metalMat));
-    setWeatherGlass.add(buildDeskMic(0.26, deskH + 0.045, deskZ - 0.04, -0.45, metalMat));
-    setWeatherGlass.add(buildScriptTablet(-0.62, deskH + 0.045, deskZ - 0.12, 0.12, ledAccentMat));
-    setWeatherGlass.add(buildScriptTablet(0.62, deskH + 0.045, deskZ - 0.12, -0.12, ledAccentMat));
-    setWeatherGlass.add(buildBrandedMug(-0.92, deskH + 0.045, deskZ - 0.10, -0.35));
-    setWeatherGlass.add(buildBrandedMug(0.92, deskH + 0.045, deskZ - 0.10, 0.35));
+    setWeatherGlass.add(tag('weather_glass', 'micsTablets', buildDeskMic(-0.26, deskH + 0.045, deskZ - 0.04, 0.45, metalMat)));
+    setWeatherGlass.add(tag('weather_glass', 'micsTablets', buildDeskMic(0.26, deskH + 0.045, deskZ - 0.04, -0.45, metalMat)));
+    setWeatherGlass.add(tag('weather_glass', 'micsTablets', buildScriptTablet(-0.62, deskH + 0.045, deskZ - 0.12, 0.12, ledAccentMat)));
+    setWeatherGlass.add(tag('weather_glass', 'micsTablets', buildScriptTablet(0.62, deskH + 0.045, deskZ - 0.12, -0.12, ledAccentMat)));
+    setWeatherGlass.add(tag('weather_glass', 'mugs', buildBrandedMug(-0.92, deskH + 0.045, deskZ - 0.10, -0.35)));
+    setWeatherGlass.add(tag('weather_glass', 'mugs', buildBrandedMug(0.92, deskH + 0.045, deskZ - 0.10, 0.35)));
 
     const ivoryLeather = track(new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.55, metalness: 0.04 }));
-    setWeatherGlass.add(buildExecutiveChair(ivoryLeather, metalMat, -0.62, -0.02, 0.14));
-    setWeatherGlass.add(buildExecutiveChair(ivoryLeather, metalMat, 0.62, -0.02, -0.14));
+    setWeatherGlass.add(tag('weather_glass', 'chairs', buildExecutiveChair(ivoryLeather, metalMat, -0.62, -0.02, 0.14)));
+    setWeatherGlass.add(tag('weather_glass', 'chairs', buildExecutiveChair(ivoryLeather, metalMat, 0.62, -0.02, -0.14)));
 
     // Lush architectural studio plants placed clear of the 4B sponsor totem
-    setWeatherGlass.add(buildStudioPlant(-2.68, -1.65, 1.08));
-    setWeatherGlass.add(buildStudioPlant(2.35, -1.15, 1.05));
-    setWeatherGlass.add(buildStudioPlant(1.95, 0.65, 0.72));
+    setWeatherGlass.add(tag('weather_glass', 'plants', buildStudioPlant(-2.68, -1.65, 1.08)));
+    setWeatherGlass.add(tag('weather_glass', 'plants', buildStudioPlant(2.35, -1.15, 1.05)));
+    setWeatherGlass.add(tag('weather_glass', 'plants', buildStudioPlant(1.95, 0.65, 0.72)));
 
     // Floating side weather radar monitor on the right wing
     const wingFrame = new THREE.Mesh(track(new THREE.BoxGeometry(1.22, 0.88, 0.05)), mullionMat);
     wingFrame.position.set(2.05, 1.55, -0.82);
     wingFrame.rotation.y = -0.42;
-    setWeatherGlass.add(wingFrame);
+    setWeatherGlass.add(tag('weather_glass', 'sideScreens', wingFrame));
     const wingScr = new THREE.Mesh(track(new THREE.PlaneGeometry(1.12, 0.78)), sharedFlatScreenMat);
     wingScr.position.set(2.025, 1.55, -0.785);
     wingScr.rotation.y = -0.42;
-    setWeatherGlass.add(wingScr);
+    setWeatherGlass.add(tag('weather_glass', 'sideScreens', wingScr));
   }
 
   // ===========================================================================
@@ -773,7 +812,7 @@ export function buildBroadcastStudio(
     flipCylinderUvX(backGeo);
     const backWall = new THREE.Mesh(backGeo, sharedWallMat);
     backWall.position.set(0, backH / 2 - 0.02, 0.4);
-    setSportsArena.add(backWall);
+    setSportsArena.add(tag('sports_arena', 'mainScreen', backWall));
 
     // Sweeping parabolic overhead stadium rib arches
     for (let i = 0; i < 4; i++) {
@@ -796,48 +835,48 @@ export function buildBroadcastStudio(
     // Sharp angled sports desk with bold neon side rails
     const topDeck = new THREE.Mesh(track(new THREE.BoxGeometry(2.74, 0.055, 0.82)), deskGlassMat);
     topDeck.position.set(0, deskH + 0.018, deskZ + 0.08);
-    setSportsArena.add(topDeck);
+    setSportsArena.add(tag('sports_arena', 'desk', topDeck));
 
     const centerFacet = new THREE.Mesh(track(new THREE.BoxGeometry(1.75, deskH - 0.04, 0.56)), darkMetalMat);
     centerFacet.position.set(0, (deskH - 0.04) / 2, deskZ + 0.12);
-    setSportsArena.add(centerFacet);
+    setSportsArena.add(tag('sports_arena', 'desk', centerFacet));
 
     const frontFace = new THREE.Mesh(track(new THREE.PlaneGeometry(1.64, 0.42)), deskFrontMat);
     frontFace.position.set(0, deskH - 0.24, deskZ + 0.405);
-    setSportsArena.add(frontFace);
+    setSportsArena.add(tag('sports_arena', 'desk', frontFace));
 
     for (const side of [-1, 1]) {
       const wing = new THREE.Mesh(track(new THREE.BoxGeometry(0.68, deskH - 0.06, 0.52)), darkMetalMat);
       wing.position.set(side * 1.05, (deskH - 0.06) / 2, deskZ - 0.02);
       wing.rotation.y = side * -0.45;
-      setSportsArena.add(wing);
+      setSportsArena.add(tag('sports_arena', 'desk', wing));
 
       const slash = new THREE.Mesh(track(new THREE.BoxGeometry(0.032, deskH + 0.02, 0.04)), ledAccentMat);
       slash.position.set(side * 0.87, deskH / 2, deskZ + 0.41);
       slash.rotation.z = side * -0.18;
-      setSportsArena.add(slash);
+      setSportsArena.add(tag('sports_arena', 'desk', slash));
 
       // Floating angled wing LED monitor flanking the anchors
       const mFrame = new THREE.Mesh(track(new THREE.BoxGeometry(1.18, 0.78, 0.05)), darkMetalMat);
       mFrame.position.set(side * 2.18, 1.56, -0.82);
       mFrame.rotation.y = side * -0.48;
-      setSportsArena.add(mFrame);
+      setSportsArena.add(tag('sports_arena', 'sideScreens', mFrame));
 
       const mScreen = new THREE.Mesh(track(new THREE.PlaneGeometry(1.08, 0.68)), sharedFlatScreenMat);
       mScreen.position.set(side * 2.155, 1.56, -0.785);
       mScreen.rotation.y = side * -0.48;
-      setSportsArena.add(mScreen);
+      setSportsArena.add(tag('sports_arena', 'sideScreens', mScreen));
     }
 
-    setSportsArena.add(buildDeskMic(-0.26, deskH + 0.042, deskZ - 0.04, 0.45, metalMat));
-    setSportsArena.add(buildDeskMic(0.26, deskH + 0.042, deskZ - 0.04, -0.45, metalMat));
-    setSportsArena.add(buildScriptTablet(-0.62, deskH + 0.042, deskZ - 0.14, 0.14, ledAccentMat));
-    setSportsArena.add(buildScriptTablet(0.62, deskH + 0.042, deskZ - 0.14, -0.14, ledAccentMat));
-    setSportsArena.add(buildBrandedMug(-0.92, deskH + 0.044, deskZ - 0.12, -0.35));
-    setSportsArena.add(buildBrandedMug(0.92, deskH + 0.044, deskZ - 0.12, 0.35));
+    setSportsArena.add(tag('sports_arena', 'micsTablets', buildDeskMic(-0.26, deskH + 0.042, deskZ - 0.04, 0.45, metalMat)));
+    setSportsArena.add(tag('sports_arena', 'micsTablets', buildDeskMic(0.26, deskH + 0.042, deskZ - 0.04, -0.45, metalMat)));
+    setSportsArena.add(tag('sports_arena', 'micsTablets', buildScriptTablet(-0.62, deskH + 0.042, deskZ - 0.14, 0.14, ledAccentMat)));
+    setSportsArena.add(tag('sports_arena', 'micsTablets', buildScriptTablet(0.62, deskH + 0.042, deskZ - 0.14, -0.14, ledAccentMat)));
+    setSportsArena.add(tag('sports_arena', 'mugs', buildBrandedMug(-0.92, deskH + 0.044, deskZ - 0.12, -0.35)));
+    setSportsArena.add(tag('sports_arena', 'mugs', buildBrandedMug(0.92, deskH + 0.044, deskZ - 0.12, 0.35)));
 
-    setSportsArena.add(buildExecutiveChair(leatherMat, metalMat, -0.62, -0.02, 0.14));
-    setSportsArena.add(buildExecutiveChair(leatherMat, metalMat, 0.62, -0.02, -0.14));
+    setSportsArena.add(tag('sports_arena', 'chairs', buildExecutiveChair(leatherMat, metalMat, -0.62, -0.02, 0.14)));
+    setSportsArena.add(tag('sports_arena', 'chairs', buildExecutiveChair(leatherMat, metalMat, 0.62, -0.02, -0.14)));
   }
 
   // ===========================================================================
@@ -878,7 +917,7 @@ export function buildBroadcastStudio(
       const slat = new THREE.Mesh(track(new THREE.BoxGeometry(0.08, wallH, 0.08)), warmOakMat);
       slat.position.set(sx, wallH / 2 - 0.02, sz);
       slat.lookAt(0, wallH / 2 - 0.02, 0.55);
-      setTalkLounge.add(slat);
+      setTalkLounge.add(tag('talk_lounge', 'bookcase', slat));
     }
 
     // Large framed studio lounge LED screen behind the hosts
@@ -886,16 +925,16 @@ export function buildBroadcastStudio(
     const frameH = 1.98;
     const frameBox = new THREE.Mesh(track(new THREE.BoxGeometry(frameW + 0.18, frameH + 0.18, 0.10)), goldTrimMat);
     frameBox.position.set(0, 1.56, -2.55);
-    setTalkLounge.add(frameBox);
+    setTalkLounge.add(tag('talk_lounge', 'mainScreen', frameBox));
 
     const screenMesh = new THREE.Mesh(track(new THREE.PlaneGeometry(frameW, frameH)), sharedFlatScreenMat);
     screenMesh.position.set(0, 1.56, -2.49);
-    setTalkLounge.add(screenMesh);
+    setTalkLounge.add(tag('talk_lounge', 'mainScreen', screenMesh));
 
     // Two plush velvet lounge armchairs matching anchorRig talk_lounge seat height (-0.36 / -0.38)
     const velvetMat = track(new THREE.MeshStandardMaterial({ color: 0x3b2a4a, roughness: 0.88, metalness: 0.04 }));
-    setTalkLounge.add(buildVelvetArmchair(velvetMat, darkWoodMat, goldTrimMat, -0.62, -0.02, 0.16));
-    setTalkLounge.add(buildVelvetArmchair(velvetMat, darkWoodMat, goldTrimMat, 0.62, -0.02, -0.16));
+    setTalkLounge.add(tag('talk_lounge', 'chairs', buildVelvetArmchair(velvetMat, darkWoodMat, goldTrimMat, -0.62, -0.02, 0.16)));
+    setTalkLounge.add(tag('talk_lounge', 'chairs', buildVelvetArmchair(velvetMat, darkWoodMat, goldTrimMat, 0.62, -0.02, -0.16)));
 
     // Low circular marble & brass coffee table (leaves anchor waist & gestures beautifully visible!)
     const tableH = 0.44;
@@ -911,24 +950,24 @@ export function buildBroadcastStudio(
     );
     const tableTop = new THREE.Mesh(track(new THREE.CylinderGeometry(0.56, 0.56, 0.042, 32)), marbleMat);
     tableTop.position.set(0, tableH, tableZ);
-    setTalkLounge.add(tableTop);
+    setTalkLounge.add(tag('talk_lounge', 'desk', tableTop));
 
     const tableRim = new THREE.Mesh(track(new THREE.TorusGeometry(0.56, 0.012, 8, 40)), goldTrimMat);
     tableRim.rotation.x = Math.PI / 2;
     tableRim.position.set(0, tableH - 0.01, tableZ);
-    setTalkLounge.add(tableRim);
+    setTalkLounge.add(tag('talk_lounge', 'desk', tableRim));
 
     const tableBase = new THREE.Mesh(track(new THREE.CylinderGeometry(0.24, 0.30, tableH - 0.02, 24)), darkMetalMat);
     tableBase.position.set(0, (tableH - 0.02) / 2, tableZ);
-    setTalkLounge.add(tableBase);
+    setTalkLounge.add(tag('talk_lounge', 'desk', tableBase));
 
     // Compact table props: 4B-branded ceramic coffee mugs, saucer & stacked art books
     const cupMat = track(new THREE.MeshStandardMaterial({ color: 0xf7f2e8, roughness: 0.28 }));
     for (const cx of [-0.26, 0.26]) {
       const saucer = new THREE.Mesh(track(new THREE.CylinderGeometry(0.065, 0.052, 0.01, 16)), cupMat);
       saucer.position.set(cx, tableH + 0.026, tableZ - 0.06);
-      setTalkLounge.add(saucer);
-      setTalkLounge.add(buildBrandedMug(cx, tableH + 0.031, tableZ - 0.06, cx < 0 ? -0.3 : 0.3, 0.85));
+      setTalkLounge.add(tag('talk_lounge', 'mugs', saucer));
+      setTalkLounge.add(tag('talk_lounge', 'mugs', buildBrandedMug(cx, tableH + 0.031, tableZ - 0.06, cx < 0 ? -0.3 : 0.3, 0.85)));
     }
     const book = new THREE.Mesh(
       track(new THREE.BoxGeometry(0.26, 0.026, 0.19)),
@@ -936,10 +975,10 @@ export function buildBroadcastStudio(
     );
     book.position.set(0, tableH + 0.034, tableZ + 0.04);
     book.rotation.y = 0.22;
-    setTalkLounge.add(book);
+    setTalkLounge.add(tag('talk_lounge', 'productStage', book));
 
-    setTalkLounge.add(buildDeskMic(-0.18, tableH + 0.02, tableZ - 0.26, 0.35, goldTrimMat, 0.78));
-    setTalkLounge.add(buildDeskMic(0.18, tableH + 0.02, tableZ - 0.26, -0.35, goldTrimMat, 0.78));
+    setTalkLounge.add(tag('talk_lounge', 'micsTablets', buildDeskMic(-0.18, tableH + 0.02, tableZ - 0.26, 0.35, goldTrimMat, 0.78)));
+    setTalkLounge.add(tag('talk_lounge', 'micsTablets', buildDeskMic(0.18, tableH + 0.02, tableZ - 0.26, -0.35, goldTrimMat, 0.78)));
 
     // Warm architectural glowing floor lamps + indoor plants framing the salon
     const shadeMat = track(
@@ -951,10 +990,10 @@ export function buildBroadcastStudio(
         side: THREE.DoubleSide,
       }),
     );
-    setTalkLounge.add(buildFloorLamp(-1.55, -1.58, goldTrimMat, shadeMat));
-    setTalkLounge.add(buildFloorLamp(1.55, -1.58, goldTrimMat, shadeMat));
-    setTalkLounge.add(buildStudioPlant(-2.68, -1.55, 0.92));
-    setTalkLounge.add(buildStudioPlant(2.45, -0.35, 0.96));
+    setTalkLounge.add(tag('talk_lounge', 'lamps', buildFloorLamp(-1.55, -1.58, goldTrimMat, shadeMat)));
+    setTalkLounge.add(tag('talk_lounge', 'lamps', buildFloorLamp(1.55, -1.58, goldTrimMat, shadeMat)));
+    setTalkLounge.add(tag('talk_lounge', 'plants', buildStudioPlant(-2.68, -1.55, 0.92)));
+    setTalkLounge.add(tag('talk_lounge', 'plants', buildStudioPlant(2.45, -0.35, 0.96)));
   }
 
   // ===========================================================================
@@ -986,7 +1025,7 @@ export function buildBroadcastStudio(
     flipCylinderUvX(techGeo);
     const techWall = new THREE.Mesh(techGeo, sharedWallMat);
     techWall.position.set(0, wallH / 2 - 0.02, 0.45);
-    setTechLab.add(techWall);
+    setTechLab.add(tag('tech_lab', 'mainScreen', techWall));
 
     // Sculptural glowing overhead keynote halo ring
     const haloRing = new THREE.Mesh(track(new THREE.TorusGeometry(1.92, 0.045, 16, 64)), ledAccentMat);
@@ -1015,45 +1054,45 @@ export function buildBroadcastStudio(
       const fin = new THREE.Mesh(track(new THREE.PlaneGeometry(0.86, 1.98)), holoMat);
       fin.position.set(side * 2.75, 1.38, -1.52);
       fin.rotation.y = side * -0.45;
-      setTechLab.add(fin);
+      setTechLab.add(tag('tech_lab', 'sideScreens', fin));
 
       const finRail = new THREE.Mesh(track(new THREE.BoxGeometry(0.025, 1.98, 0.03)), ledAccentMat);
       finRail.position.set(side * 2.40, 1.38, -1.40);
-      setTechLab.add(finRail);
+      setTechLab.add(tag('tech_lab', 'sideScreens', finRail));
     }
 
     // Minimalist sculptural white floating keynote desk
     const deskTop = new THREE.Mesh(track(new THREE.BoxGeometry(2.58, 0.05, 0.72)), frostedWhiteMat);
     deskTop.position.set(0, deskH + 0.015, deskZ + 0.04);
-    setTechLab.add(deskTop);
+    setTechLab.add(tag('tech_lab', 'desk', deskTop));
 
     const pedestal = new THREE.Mesh(track(new THREE.CylinderGeometry(0.72, 0.52, deskH - 0.02, 32)), frostedWhiteMat);
     pedestal.scale.set(1.55, 1, 0.42);
     pedestal.position.set(0, (deskH - 0.02) / 2, deskZ + 0.04);
-    setTechLab.add(pedestal);
+    setTechLab.add(tag('tech_lab', 'desk', pedestal));
 
     const deskGlow = new THREE.Mesh(track(new THREE.BoxGeometry(2.60, 0.016, 0.02)), ledAccentMat);
     deskGlow.position.set(0, deskH - 0.015, deskZ + 0.405);
-    setTechLab.add(deskGlow);
+    setTechLab.add(tag('tech_lab', 'desk', deskGlow));
 
     const frontFace = new THREE.Mesh(track(new THREE.PlaneGeometry(1.42, 0.34)), deskFrontMat);
     frontFace.position.set(0, deskH - 0.24, deskZ + 0.355);
-    setTechLab.add(frontFace);
+    setTechLab.add(tag('tech_lab', 'desk', frontFace));
 
-    setTechLab.add(buildDeskMic(-0.26, deskH + 0.04, deskZ - 0.05, 0.45, metalMat));
-    setTechLab.add(buildDeskMic(0.26, deskH + 0.04, deskZ - 0.05, -0.45, metalMat));
-    setTechLab.add(buildScriptTablet(-0.62, deskH + 0.04, deskZ - 0.14, 0.12, ledAccentMat));
-    setTechLab.add(buildScriptTablet(0.62, deskH + 0.04, deskZ - 0.14, -0.12, ledAccentMat));
-    setTechLab.add(buildBrandedMug(-0.92, deskH + 0.04, deskZ - 0.12, -0.35));
-    setTechLab.add(buildBrandedMug(0.92, deskH + 0.04, deskZ - 0.12, 0.35));
+    setTechLab.add(tag('tech_lab', 'micsTablets', buildDeskMic(-0.26, deskH + 0.04, deskZ - 0.05, 0.45, metalMat)));
+    setTechLab.add(tag('tech_lab', 'micsTablets', buildDeskMic(0.26, deskH + 0.04, deskZ - 0.05, -0.45, metalMat)));
+    setTechLab.add(tag('tech_lab', 'micsTablets', buildScriptTablet(-0.62, deskH + 0.04, deskZ - 0.14, 0.12, ledAccentMat)));
+    setTechLab.add(tag('tech_lab', 'micsTablets', buildScriptTablet(0.62, deskH + 0.04, deskZ - 0.14, -0.12, ledAccentMat)));
+    setTechLab.add(tag('tech_lab', 'mugs', buildBrandedMug(-0.92, deskH + 0.04, deskZ - 0.12, -0.35)));
+    setTechLab.add(tag('tech_lab', 'mugs', buildBrandedMug(0.92, deskH + 0.04, deskZ - 0.12, 0.35)));
 
     const whiteLeather = track(new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.42, metalness: 0.08 }));
-    setTechLab.add(buildExecutiveChair(whiteLeather, metalMat, -0.62, -0.02, 0.14));
-    setTechLab.add(buildExecutiveChair(whiteLeather, metalMat, 0.62, -0.02, -0.14));
+    setTechLab.add(tag('tech_lab', 'chairs', buildExecutiveChair(whiteLeather, metalMat, -0.62, -0.02, 0.14)));
+    setTechLab.add(tag('tech_lab', 'chairs', buildExecutiveChair(whiteLeather, metalMat, 0.62, -0.02, -0.14)));
   }
 
   // ===========================================================================
-  // PREVIEW CONCEPT A: daylight_loft — Daylight Editorial Loft (Warm Sunlit Asymmetry)
+  // PREVIEW CONCEPT A (v2 Contrast): daylight_loft — Sunlit Editorial & Deep Petrol/Walnut
   // ===========================================================================
   const setDaylightLoft = new THREE.Group();
   setDaylightLoft.name = 'set_daylight_loft';
@@ -1061,16 +1100,26 @@ export function buildBroadcastStudio(
   let conceptWallTexA = createConceptBackdropTexture('daylight_loft', initialShow, maxAnisotropy, lang);
   const conceptWallMatA = track(new THREE.MeshBasicMaterial({ map: conceptWallTexA, side: THREE.BackSide }));
   const conceptFlatMatA = track(new THREE.MeshBasicMaterial({ map: conceptWallTexA }));
+  const brassMatShared = track(
+    new THREE.MeshStandardMaterial({ color: 0xc2954e, roughness: 0.28, metalness: 0.85 }),
+  );
   {
-    const travertineFloor = new THREE.Mesh(
-      track(new THREE.CylinderGeometry(3.4, 3.5, 0.032, 56)),
-      track(new THREE.MeshStandardMaterial({ color: 0xd9cfc0, roughness: 0.72, metalness: 0.02 })),
+    // Deep smoked Espresso Herringbone Walnut stage floor + lighter woven center rug for clear depth separation
+    const espressoFloor = new THREE.Mesh(
+      track(new THREE.CylinderGeometry(3.48, 3.58, 0.032, 56)),
+      track(new THREE.MeshStandardMaterial({ color: 0x2a1d14, roughness: 0.42, metalness: 0.06 })),
     );
-    travertineFloor.position.set(0.15, -0.01, -0.05);
-    setDaylightLoft.add(travertineFloor);
+    espressoFloor.position.set(0.15, -0.012, -0.05);
+    setDaylightLoft.add(espressoFloor);
 
-    // Subtle oak perimeter border (zero neon)
-    const woodRim = new THREE.Mesh(track(new THREE.TorusGeometry(3.42, 0.025, 8, 64)), warmOakMat);
+    const editorialRug = new THREE.Mesh(
+      track(new THREE.CylinderGeometry(2.18, 2.20, 0.016, 48)),
+      track(new THREE.MeshStandardMaterial({ color: 0xc4b39b, roughness: 0.92, metalness: 0.02 })),
+    );
+    editorialRug.position.set(0.18, 0.002, 0.08);
+    setDaylightLoft.add(editorialRug);
+
+    const woodRim = new THREE.Mesh(track(new THREE.TorusGeometry(3.48, 0.024, 8, 64)), brassMatShared);
     woodRim.rotation.x = Math.PI / 2;
     woodRim.position.set(0.15, 0.008, -0.05);
     setDaylightLoft.add(woodRim);
@@ -1084,100 +1133,105 @@ export function buildBroadcastStudio(
     flipCylinderUvX(loftWallGeo);
     const loftWall = new THREE.Mesh(loftWallGeo, conceptWallMatA);
     loftWall.position.set(0, wallH / 2 - 0.02, 0.35);
-    setDaylightLoft.add(loftWall);
+    setDaylightLoft.add(tag('daylight_loft', 'mainScreen', loftWall));
 
-    // Tall sunlit timber-mullioned loft windows streaming natural daylight from right architectural bay
+    // Architectural sunlit loft windows framed with deep espresso mullions
     const windowBay = new THREE.Group();
     windowBay.position.set(1.65, 1.95, -2.55);
     windowBay.rotation.y = -0.34;
-    setDaylightLoft.add(windowBay);
+    setDaylightLoft.add(tag('daylight_loft', 'bookcase', windowBay));
 
     const windowGlowMat = track(
-      new THREE.MeshBasicMaterial({ color: 0xfff9ea, transparent: true, opacity: 0.78 }),
+      new THREE.MeshBasicMaterial({ color: 0xfff8e6, transparent: true, opacity: 0.84 }),
     );
     const windowPane = new THREE.Mesh(track(new THREE.PlaneGeometry(2.15, 3.2)), windowGlowMat);
     windowBay.add(windowPane);
     for (const mx of [-1.08, -0.36, 0.36, 1.08]) {
-      const mBar = new THREE.Mesh(track(new THREE.BoxGeometry(0.065, 3.25, 0.10)), darkWoodMat);
+      const mBar = new THREE.Mesh(track(new THREE.BoxGeometry(0.075, 3.25, 0.11)), darkWoodMat);
       mBar.position.set(mx, 0, 0.03);
       windowBay.add(mBar);
     }
     for (const my of [-1.58, -0.52, 0.54, 1.6]) {
-      const hBar = new THREE.Mesh(track(new THREE.BoxGeometry(2.22, 0.065, 0.10)), darkWoodMat);
+      const hBar = new THREE.Mesh(track(new THREE.BoxGeometry(2.22, 0.075, 0.11)), darkWoodMat);
       hBar.position.set(0, my, 0.03);
       windowBay.add(hBar);
     }
 
-    // Off-center asymmetrical editorial L-desk crafted in natural light oak & honed travertine
+    // Off-center asymmetrical editorial L-desk: luminous cream travertine top over deep smoked walnut apron!
     const loftDesk = new THREE.Group();
     loftDesk.position.set(0.20, 0, 0.56);
     loftDesk.rotation.y = -0.09;
-    setDaylightLoft.add(loftDesk);
+    setDaylightLoft.add(tag('daylight_loft', 'desk', loftDesk));
 
-    const travertineMat = track(
-      new THREE.MeshStandardMaterial({ color: 0xede7dc, roughness: 0.48, metalness: 0.04 }),
+    const creamStoneMat = track(
+      new THREE.MeshPhysicalMaterial({ color: 0xf3eee4, roughness: 0.28, metalness: 0.04, clearcoat: 0.35 }),
     );
-    const brassMat = track(
-      new THREE.MeshStandardMaterial({ color: 0xc2954e, roughness: 0.28, metalness: 0.85 }),
+    const petrolPanelMat = track(
+      new THREE.MeshStandardMaterial({ color: 0x16323a, roughness: 0.45, metalness: 0.12 }),
     );
 
-    const mainTop = new THREE.Mesh(track(new THREE.BoxGeometry(2.38, 0.055, 0.74)), warmOakMat);
+    const mainTop = new THREE.Mesh(track(new THREE.BoxGeometry(2.38, 0.055, 0.74)), creamStoneMat);
     mainTop.position.set(0, deskH + 0.015, 0);
     loftDesk.add(mainTop);
 
-    // L-return wing hugging Host B slightly forward
-    const sideWing = new THREE.Mesh(track(new THREE.BoxGeometry(0.62, 0.055, 0.68)), warmOakMat);
+    const sideWing = new THREE.Mesh(track(new THREE.BoxGeometry(0.62, 0.055, 0.68)), creamStoneMat);
     sideWing.position.set(0.98, deskH + 0.015, -0.24);
     loftDesk.add(sideWing);
 
-    const frontSlab = new THREE.Mesh(track(new THREE.BoxGeometry(2.16, deskH - 0.04, 0.42)), travertineMat);
+    const frontSlab = new THREE.Mesh(track(new THREE.BoxGeometry(2.18, deskH - 0.04, 0.42)), darkWoodMat);
     frontSlab.position.set(0.02, (deskH - 0.04) / 2, 0.11);
     loftDesk.add(frontSlab);
 
-    const brassInlay = new THREE.Mesh(track(new THREE.BoxGeometry(2.18, 0.018, 0.03)), brassMat);
-    brassInlay.position.set(0.02, deskH - 0.09, 0.325);
+    const centerApron = new THREE.Mesh(track(new THREE.BoxGeometry(1.12, deskH - 0.16, 0.04)), petrolPanelMat);
+    centerApron.position.set(0.02, (deskH - 0.04) / 2, 0.328);
+    loftDesk.add(centerApron);
+
+    const brassInlay = new THREE.Mesh(track(new THREE.BoxGeometry(2.20, 0.022, 0.03)), brassMatShared);
+    brassInlay.position.set(0.02, deskH - 0.09, 0.334);
     loftDesk.add(brassInlay);
 
-    // Editorial props (Single ceramic mug on Host A side, reading lamp on right wing, clean books)
-    setDaylightLoft.add(buildBrandedMug(-0.56, deskH + 0.044, 0.48, -0.22));
-    setDaylightLoft.add(buildDeskMic(-0.18, deskH + 0.044, 0.46, 0.42, brassMat));
-    setDaylightLoft.add(buildDeskMic(0.46, deskH + 0.044, 0.56, -0.46, brassMat));
-    setDaylightLoft.add(buildScriptTablet(-0.34, deskH + 0.044, 0.42, 0.24, ledAccentMat));
+    // Editorial desk props
+    setDaylightLoft.add(tag('daylight_loft', 'mugs', buildBrandedMug(-0.56, deskH + 0.044, 0.48, -0.22)));
+    setDaylightLoft.add(tag('daylight_loft', 'micsTablets', buildDeskMic(-0.18, deskH + 0.044, 0.46, 0.42, brassMatShared)));
+    setDaylightLoft.add(tag('daylight_loft', 'micsTablets', buildDeskMic(0.46, deskH + 0.044, 0.56, -0.46, brassMatShared)));
+    setDaylightLoft.add(tag('daylight_loft', 'micsTablets', buildScriptTablet(-0.34, deskH + 0.044, 0.42, 0.24, ledAccentMat)));
 
     // Small brass editorial desk lamp on right L-corner
-    const dLampBase = new THREE.Mesh(track(new THREE.CylinderGeometry(0.075, 0.085, 0.02, 16)), brassMat);
+    const deskLampGrp = new THREE.Group();
+    const dLampBase = new THREE.Mesh(track(new THREE.CylinderGeometry(0.075, 0.085, 0.02, 16)), brassMatShared);
     dLampBase.position.set(1.18, deskH + 0.05, 0.36);
-    setDaylightLoft.add(dLampBase);
-    const dLampStem = new THREE.Mesh(track(new THREE.CylinderGeometry(0.01, 0.012, 0.34, 8)), brassMat);
+    deskLampGrp.add(dLampBase);
+    const dLampStem = new THREE.Mesh(track(new THREE.CylinderGeometry(0.01, 0.012, 0.34, 8)), brassMatShared);
     dLampStem.position.set(1.18, deskH + 0.22, 0.36);
-    setDaylightLoft.add(dLampStem);
-    const dLampHead = new THREE.Mesh(track(new THREE.ConeGeometry(0.09, 0.12, 16)), brassMat);
+    deskLampGrp.add(dLampStem);
+    const dLampHead = new THREE.Mesh(track(new THREE.ConeGeometry(0.09, 0.12, 16)), brassMatShared);
     dLampHead.position.set(1.12, deskH + 0.37, 0.36);
     dLampHead.rotation.z = 0.6;
-    setDaylightLoft.add(dLampHead);
+    deskLampGrp.add(dLampHead);
+    setDaylightLoft.add(tag('daylight_loft', 'lamps', deskLampGrp));
 
-    // Cognac camel leather chairs matched strictly to Concept A asymmetric seating
-    const camelLeather = track(new THREE.MeshStandardMaterial({ color: 0x8b5a36, roughness: 0.58, metalness: 0.05 }));
-    setDaylightLoft.add(buildExecutiveChair(camelLeather, brassMat, -0.34, -0.05, 0.30));
-    setDaylightLoft.add(buildExecutiveChair(camelLeather, brassMat, 0.76, 0.14, -0.44));
+    // Rich cognac-camel leather chairs with brushed brass framing contrasting against espresso floor & petrol wall
+    const camelLeather = track(new THREE.MeshStandardMaterial({ color: 0x92542b, roughness: 0.54, metalness: 0.06 }));
+    setDaylightLoft.add(tag('daylight_loft', 'chairs', buildExecutiveChair(camelLeather, brassMatShared, -0.34, -0.05, 0.30)));
+    setDaylightLoft.add(tag('daylight_loft', 'chairs', buildExecutiveChair(camelLeather, brassMatShared, 0.76, 0.14, -0.44)));
 
-    // Left wing: Tall floating vertical editorial screen (replacing symmetrical totems)
+    // Left wing: Tall vertical walnut-framed editorial screen
     const edFrame = new THREE.Mesh(track(new THREE.BoxGeometry(0.84, 1.62, 0.06)), darkWoodMat);
     edFrame.position.set(-1.90, 1.44, -0.92);
     edFrame.rotation.y = 0.36;
-    setDaylightLoft.add(edFrame);
+    setDaylightLoft.add(tag('daylight_loft', 'sideScreens', edFrame));
     const edScreen = new THREE.Mesh(track(new THREE.PlaneGeometry(0.74, 1.46)), conceptFlatMatA);
     edScreen.position.set(-1.88, 1.44, -0.885);
     edScreen.rotation.y = 0.36;
-    setDaylightLoft.add(edScreen);
+    setDaylightLoft.add(tag('daylight_loft', 'sideScreens', edScreen));
 
-    // Right wing: Architectural oak bookcase credenza + brass floor lamp + indoor plants
+    // Right wing: Rich dark walnut bookcase credenza + brass floor lamp + greenery
     const shelfGroup = new THREE.Group();
     shelfGroup.position.set(2.22, 0, -1.06);
     shelfGroup.rotation.y = -0.36;
-    setDaylightLoft.add(shelfGroup);
+    setDaylightLoft.add(tag('daylight_loft', 'bookcase', shelfGroup));
     for (const sx of [-0.52, 0.52]) {
-      const side = new THREE.Mesh(track(new THREE.BoxGeometry(0.05, 2.05, 0.36)), warmOakMat);
+      const side = new THREE.Mesh(track(new THREE.BoxGeometry(0.055, 2.05, 0.36)), darkWoodMat);
       side.position.set(sx, 1.02, 0);
       shelfGroup.add(side);
     }
@@ -1186,25 +1240,25 @@ export function buildBroadcastStudio(
       board.position.set(0, sy, 0);
       shelfGroup.add(board);
     }
-    const bookColors = [0x1e3a5f, 0x92400e, 0x334155, 0xb45309, 0x3f6212];
+    const bookColors = [0x1e3a5f, 0x92400e, 0x164e63, 0xb45309, 0x3f6212];
     for (let bi = 0; bi < 6; bi++) {
       const bk = new THREE.Mesh(
         track(new THREE.BoxGeometry(0.042, 0.22 + (bi % 3) * 0.04, 0.24)),
-        track(new THREE.MeshStandardMaterial({ color: bookColors[bi % bookColors.length], roughness: 0.75 })),
+        track(new THREE.MeshStandardMaterial({ color: bookColors[bi % bookColors.length], roughness: 0.72 })),
       );
       bk.position.set(-0.34 + bi * 0.06, 0.87, 0);
       shelfGroup.add(bk);
     }
     const warmShade = track(
-      new THREE.MeshStandardMaterial({ color: 0xfff7e2, emissive: new THREE.Color(0xfef3c7), emissiveIntensity: 0.4, side: THREE.DoubleSide }),
+      new THREE.MeshStandardMaterial({ color: 0xfff5d6, emissive: new THREE.Color(0xfef08a), emissiveIntensity: 0.45, side: THREE.DoubleSide }),
     );
-    setDaylightLoft.add(buildFloorLamp(1.52, -1.48, brassMat, warmShade));
-    setDaylightLoft.add(buildStudioPlant(-2.48, -1.45, 0.86));
-    setDaylightLoft.add(buildStudioPlant(2.58, -0.35, 1.04));
+    setDaylightLoft.add(tag('daylight_loft', 'lamps', buildFloorLamp(1.52, -1.48, brassMatShared, warmShade)));
+    setDaylightLoft.add(tag('daylight_loft', 'plants', buildStudioPlant(-2.48, -1.45, 0.86)));
+    setDaylightLoft.add(tag('daylight_loft', 'plants', buildStudioPlant(2.58, -0.35, 1.04)));
   }
 
   // ===========================================================================
-  // PREVIEW CONCEPT C: brand_demo_stage — Bright Commercial & 3D Product Demo Stage
+  // PREVIEW CONCEPT C (v2 Contrast): brand_demo_stage — Deep Slate Plinth + Pearl Cyclorama
   // ===========================================================================
   const setBrandDemoStage = new THREE.Group();
   setBrandDemoStage.name = 'set_brand_demo_stage';
@@ -1213,18 +1267,26 @@ export function buildBroadcastStudio(
   const conceptWallMatC = track(new THREE.MeshBasicMaterial({ map: conceptWallTexC, side: THREE.BackSide }));
   let productScreenTex = createProductStageScreenTexture(maxAnisotropy, lang, null, null);
   const productScreenMat = track(new THREE.MeshBasicMaterial({ map: productScreenTex }));
-  let productHeroBoxMat = track(
-    new THREE.MeshStandardMaterial({ color: 0x4c1d95, roughness: 0.28, metalness: 0.14 }),
+  const productHeroBoxMat = track(
+    new THREE.MeshStandardMaterial({ color: 0x3b0764, roughness: 0.26, metalness: 0.16 }),
   );
   let productHeroPod: THREE.Group | null = null;
   {
-    // Bright matte off-white studio plinth
+    // High-contrast Deep Architectural Slate Plinth with crisp matte-white perimeter ring
     const stagePlinth = new THREE.Mesh(
       track(new THREE.CylinderGeometry(3.55, 3.68, 0.04, 56)),
-      track(new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.36, metalness: 0.06 })),
+      track(new THREE.MeshStandardMaterial({ color: 0x182334, roughness: 0.34, metalness: 0.22 })),
     );
     stagePlinth.position.set(-0.15, -0.015, 0);
     setBrandDemoStage.add(stagePlinth);
+
+    const stageCoveRim = new THREE.Mesh(
+      track(new THREE.TorusGeometry(3.56, 0.025, 10, 64)),
+      frostedWhiteMat,
+    );
+    stageCoveRim.rotation.x = Math.PI / 2;
+    stageCoveRim.position.set(-0.15, 0.006, 0);
+    setBrandDemoStage.add(stageCoveRim);
 
     const wallR = 4.95;
     const wallH = 3.95;
@@ -1235,49 +1297,58 @@ export function buildBroadcastStudio(
     flipCylinderUvX(stageWallGeo);
     const stageWall = new THREE.Mesh(stageWallGeo, conceptWallMatC);
     stageWall.position.set(0, wallH / 2 - 0.02, 0.42);
-    setBrandDemoStage.add(stageWall);
+    setBrandDemoStage.add(tag('brand_demo_stage', 'mainScreen', stageWall));
 
-    // Overhead diffused studio softbox light panels (clean daylight architecture, zero neon rings)
+    // Overhead diffused studio softbox light panels
     const softboxMat = track(new THREE.MeshBasicMaterial({ color: 0xffffff }));
     for (const sx of [-1.45, 0.35]) {
-      const panelFrame = new THREE.Mesh(track(new THREE.BoxGeometry(1.36, 0.07, 0.68)), metalMat);
+      const boxGrp = new THREE.Group();
+      const panelFrame = new THREE.Mesh(track(new THREE.BoxGeometry(1.36, 0.07, 0.68)), darkMetalMat);
       panelFrame.position.set(sx, 2.75, 0.10);
       panelFrame.rotation.x = 0.18;
-      setBrandDemoStage.add(panelFrame);
+      boxGrp.add(panelFrame);
       const diffuser = new THREE.Mesh(track(new THREE.PlaneGeometry(1.26, 0.58)), softboxMat);
       diffuser.position.set(sx, 2.71, 0.11);
       diffuser.rotation.x = Math.PI / 2 + 0.18;
-      setBrandDemoStage.add(diffuser);
+      boxGrp.add(diffuser);
+      setBrandDemoStage.add(tag('brand_demo_stage', 'lamps', boxGrp));
     }
 
-    // LEFT STAGE (X = -1.46): Illuminated Multi-Tier 3D Product Hero Pedestal + 145deg Broken-Angle Spec Screen
-    const pedestalMat = track(new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.25, metalness: 0.12 }));
-    const slateBaseMat = track(new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.34, metalness: 0.45 }));
+    // LEFT STAGE (X = -1.46): Deep Cobalt Fluted 3D Product Hero Pedestal + Crisp White Display Top
+    const cobaltColumnMat = track(new THREE.MeshStandardMaterial({ color: 0x0f2544, roughness: 0.28, metalness: 0.24 }));
+    const slateBaseMat = track(new THREE.MeshStandardMaterial({ color: 0x0b1524, roughness: 0.32, metalness: 0.48 }));
     const skyGlowMat = track(new THREE.MeshBasicMaterial({ color: 0x38bdf8 }));
+
+    const pedGrp = new THREE.Group();
+    setBrandDemoStage.add(tag('brand_demo_stage', 'productStage', pedGrp));
 
     const pedX = -1.46;
     const pedZ = 0.14;
     const pBase = new THREE.Mesh(track(new THREE.CylinderGeometry(0.46, 0.52, 0.08, 36)), slateBaseMat);
     pBase.position.set(pedX, 0.04, pedZ);
-    setBrandDemoStage.add(pBase);
+    pedGrp.add(pBase);
 
-    const pCol = new THREE.Mesh(track(new THREE.CylinderGeometry(0.32, 0.38, 0.84, 36)), pedestalMat);
+    const pCol = new THREE.Mesh(track(new THREE.CylinderGeometry(0.32, 0.38, 0.84, 36)), cobaltColumnMat);
     pCol.position.set(pedX, 0.50, pedZ);
-    setBrandDemoStage.add(pCol);
+    pedGrp.add(pCol);
+
+    const pGoldRing = new THREE.Mesh(track(new THREE.TorusGeometry(0.34, 0.012, 10, 40)), brassMatShared);
+    pGoldRing.rotation.x = Math.PI / 2;
+    pGoldRing.position.set(pedX, 0.72, pedZ);
+    pedGrp.add(pGoldRing);
 
     const pHalo = new THREE.Mesh(track(new THREE.TorusGeometry(0.35, 0.014, 10, 40)), skyGlowMat);
     pHalo.rotation.x = Math.PI / 2;
     pHalo.position.set(pedX, 0.93, pedZ);
-    setBrandDemoStage.add(pHalo);
+    pedGrp.add(pHalo);
 
     const pTop = new THREE.Mesh(track(new THREE.CylinderGeometry(0.37, 0.34, 0.04, 36)), frostedWhiteMat);
     pTop.position.set(pedX, 0.94, pedZ);
-    setBrandDemoStage.add(pTop);
+    pedGrp.add(pTop);
 
-    // Floating rotating 3D Commercial Hero Display Pod on top of the pedestal
     const pod = new THREE.Group();
     pod.position.set(pedX, 1.18, pedZ);
-    setBrandDemoStage.add(pod);
+    pedGrp.add(pod);
     productHeroPod = pod;
 
     const heroBox = new THREE.Mesh(track(new THREE.BoxGeometry(0.42, 0.28, 0.16)), productHeroBoxMat);
@@ -1290,27 +1361,27 @@ export function buildBroadcastStudio(
     heroFaceBack.rotation.y = Math.PI;
     pod.add(heroFaceBack);
 
-    // Broken-Angle (145deg) Crisp Brand & Product Wall Screen behind pedestal
-    const wallScrFrame = new THREE.Mesh(track(new THREE.BoxGeometry(1.74, 1.28, 0.07)), metalMat);
+    // Broken-Angle Crisp Brand & Product Wall Screen framed in dark brushed graphite
+    const wallScrFrame = new THREE.Mesh(track(new THREE.BoxGeometry(1.74, 1.28, 0.07)), darkMetalMat);
     wallScrFrame.position.set(-1.76, 1.44, -1.10);
     wallScrFrame.rotation.y = 0.44;
-    setBrandDemoStage.add(wallScrFrame);
+    setBrandDemoStage.add(tag('brand_demo_stage', 'sideScreens', wallScrFrame));
     const wallScrFace = new THREE.Mesh(track(new THREE.PlaneGeometry(1.64, 1.18)), productScreenMat);
     wallScrFace.position.set(-1.74, 1.44, -1.06);
     wallScrFace.rotation.y = 0.44;
-    setBrandDemoStage.add(wallScrFace);
+    setBrandDemoStage.add(tag('brand_demo_stage', 'sideScreens', wallScrFace));
 
-    // RIGHT STAGE: Sleek Shifted Curved Brand Podium matching (-0.06, 0.84) asymmetric host seating
+    // RIGHT STAGE: Deep Navy-Slate Podium Base + Crisp White Beveled Top for bold separation!
     const podiumGroup = new THREE.Group();
     podiumGroup.position.set(0.38, 0, 0.54);
     podiumGroup.rotation.y = -0.08;
-    setBrandDemoStage.add(podiumGroup);
+    setBrandDemoStage.add(tag('brand_demo_stage', 'desk', podiumGroup));
 
     const podiumTop = new THREE.Mesh(track(new THREE.BoxGeometry(1.94, 0.055, 0.72)), frostedWhiteMat);
     podiumTop.position.set(0, deskH + 0.015, 0);
     podiumGroup.add(podiumTop);
 
-    const podiumBody = new THREE.Mesh(track(new THREE.BoxGeometry(1.78, deskH - 0.03, 0.46)), pedestalMat);
+    const podiumBody = new THREE.Mesh(track(new THREE.BoxGeometry(1.78, deskH - 0.03, 0.46)), cobaltColumnMat);
     podiumBody.position.set(0, (deskH - 0.03) / 2, 0.04);
     podiumGroup.add(podiumBody);
 
@@ -1318,24 +1389,57 @@ export function buildBroadcastStudio(
     podiumTrim.position.set(0, deskH - 0.05, 0.28);
     podiumGroup.add(podiumTrim);
 
-    // Pearl-slate studio chairs matched to Concept C shifted seating (-0.06, -0.04) & (0.84, 0.10)
-    const pearlLeather = track(new THREE.MeshStandardMaterial({ color: 0xcbd5e1, roughness: 0.48, metalness: 0.06 }));
-    setBrandDemoStage.add(buildExecutiveChair(pearlLeather, metalMat, -0.06, -0.04, 0.18));
-    setBrandDemoStage.add(buildExecutiveChair(pearlLeather, metalMat, 0.84, 0.10, -0.32));
+    // Charcoal-slate executive chairs with brushed metal rails contrasting sharply against pearl wall!
+    const charcoalLeather = track(new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.52, metalness: 0.1 }));
+    setBrandDemoStage.add(tag('brand_demo_stage', 'chairs', buildExecutiveChair(charcoalLeather, metalMat, -0.06, -0.04, 0.18)));
+    setBrandDemoStage.add(tag('brand_demo_stage', 'chairs', buildExecutiveChair(charcoalLeather, metalMat, 0.84, 0.10, -0.32)));
 
-    setBrandDemoStage.add(buildDeskMic(0.14, deskH + 0.044, 0.42, 0.34, metalMat));
-    setBrandDemoStage.add(buildDeskMic(0.58, deskH + 0.044, 0.46, -0.34, metalMat));
-    setBrandDemoStage.add(buildScriptTablet(-0.04, deskH + 0.044, 0.36, 0.18, skyGlowMat));
-    setBrandDemoStage.add(buildBrandedMug(1.06, deskH + 0.044, 0.42, 0.35));
+    setBrandDemoStage.add(tag('brand_demo_stage', 'micsTablets', buildDeskMic(0.14, deskH + 0.044, 0.42, 0.34, metalMat)));
+    setBrandDemoStage.add(tag('brand_demo_stage', 'micsTablets', buildDeskMic(0.58, deskH + 0.044, 0.46, -0.34, metalMat)));
+    setBrandDemoStage.add(tag('brand_demo_stage', 'micsTablets', buildScriptTablet(-0.04, deskH + 0.044, 0.36, 0.18, skyGlowMat)));
+    setBrandDemoStage.add(tag('brand_demo_stage', 'mugs', buildBrandedMug(1.06, deskH + 0.044, 0.42, 0.35)));
 
-    // Clean vertical architectural baffle fins behind right hosts
+    // Deep midnight-cobalt architectural baffle fins behind right hosts
     for (let i = 0; i < 6; i++) {
-      const fin = new THREE.Mesh(track(new THREE.BoxGeometry(0.05, 3.1, 0.22)), pedestalMat);
+      const fin = new THREE.Mesh(
+        track(new THREE.BoxGeometry(0.06, 3.1, 0.22)),
+        i % 2 === 0 ? cobaltColumnMat : brassMatShared,
+      );
       fin.position.set(0.35 + i * 0.46, 1.52, -2.55 + i * 0.14);
       fin.rotation.y = -0.22;
-      setBrandDemoStage.add(fin);
+      setBrandDemoStage.add(tag('brand_demo_stage', 'bookcase', fin));
     }
   }
+
+  // ===========================================================================
+  // MODULAR DECOR RUNTIME CUSTOMIZER GROUPS (Swapped Chairs/Desk + Added Items)
+  // ===========================================================================
+  const customDeskGroup = new THREE.Group();
+  customDeskGroup.name = 'custom_desk_swap';
+  root.add(customDeskGroup);
+
+  const customChairsGroup = new THREE.Group();
+  customChairsGroup.name = 'custom_chairs_swap';
+  root.add(customChairsGroup);
+
+  const customAddedGroup = new THREE.Group();
+  customAddedGroup.name = 'custom_added_decor';
+  root.add(customAddedGroup);
+
+  let dynamicDisposables: { dispose: () => void }[] = [];
+  const disposeDynamic = () => {
+    dynamicDisposables.forEach((d) => d.dispose());
+    dynamicDisposables = [];
+    while (customDeskGroup.children.length > 0) customDeskGroup.remove(customDeskGroup.children[0]);
+    while (customChairsGroup.children.length > 0) customChairsGroup.remove(customChairsGroup.children[0]);
+    while (customAddedGroup.children.length > 0) customAddedGroup.remove(customAddedGroup.children[0]);
+  };
+  const trackDyn = <T extends { dispose: () => void }>(d: T): T => {
+    dynamicDisposables.push(d);
+    return d;
+  };
+
+  let activeDecorState: StudioDecorState | null = null;
 
   const layoutGroups: Record<ActiveStudioSetId, THREE.Group> = {
     curved_news: setCurvedNews,
@@ -1348,32 +1452,27 @@ export function buildBroadcastStudio(
   };
 
   let currentActiveSet: ActiveStudioSetId = initialShow.layoutId;
+  const resolveDefaultFloorHex = (setId: ActiveStudioSetId): number => {
+    if (setId === 'daylight_loft') return 0x261a12;
+    if (setId === 'brand_demo_stage') return 0x162030;
+    if (setId === 'weather_glass') return 0x1f2e3c;
+    if (setId === 'tech_lab') return 0x152232;
+    if (setId === 'talk_lounge') return 0x1d1612;
+    if (setId === 'sports_arena') return 0x091712;
+    return 0x0d131d;
+  };
+
   const applyLayoutVisibility = (setId: ActiveStudioSetId) => {
     currentActiveSet = setId;
     (Object.keys(layoutGroups) as ActiveStudioSetId[]).forEach((key) => {
       layoutGroups[key].visible = key === setId;
     });
-    if (setId === 'daylight_loft') {
-      floorMat.color.setHex(0xe5ddd0);
-    } else if (setId === 'brand_demo_stage') {
-      floorMat.color.setHex(0xe8eef5);
-    } else if (setId === 'weather_glass') {
-      floorMat.color.setHex(0x1f2e3c);
-    } else if (setId === 'tech_lab') {
-      floorMat.color.setHex(0x152232);
-    } else if (setId === 'talk_lounge') {
-      floorMat.color.setHex(0x1d1612);
-    } else if (setId === 'sports_arena') {
-      floorMat.color.setHex(0x091712);
-    } else {
-      floorMat.color.setHex(0x0d131d);
-    }
+    floorMat.color.setHex(resolveDefaultFloorHex(setId));
   };
   applyLayoutVisibility(initialShow.layoutId);
 
   // ===========================================================================
   // SHARED: 4B Smart Passenger Transport 3D Sponsor Side-Totem Display
-  // Positioned gracefully left of the anchor frame so wide & hero shots showcase it
   // ===========================================================================
   const sponsorGroup = new THREE.Group();
   sponsorGroup.name = 'sponsor_totem_4b';
@@ -1385,15 +1484,12 @@ export function buildBroadcastStudio(
   const totemPole = new THREE.Mesh(track(new THREE.CylinderGeometry(0.038, 0.046, 0.78, 16)), darkMetalMat);
   totemPole.position.y = -0.35;
   sponsorGroup.add(totemPole);
-
   const totemBase = new THREE.Mesh(track(new THREE.BoxGeometry(0.76, 0.08, 0.28)), darkMetalMat);
   totemBase.position.y = 0.04;
   sponsorGroup.add(totemBase);
-
   const totemBody = new THREE.Mesh(track(new THREE.BoxGeometry(0.68, 1.56, 0.09)), darkMetalMat);
   totemBody.position.y = 0.86;
   sponsorGroup.add(totemBody);
-
   const totemTrim = new THREE.Mesh(track(new THREE.BoxGeometry(0.70, 0.03, 0.11)), ledAccentMat);
   totemTrim.position.y = 1.65;
   sponsorGroup.add(totemTrim);
@@ -1404,11 +1500,7 @@ export function buildBroadcastStudio(
     'رحلتك أسرع وأكثر أماناً',
     maxAnisotropy,
   );
-  const sponsorScreenMat = track(
-    new THREE.MeshBasicMaterial({
-      map: currentSponsorTex,
-    }),
-  );
+  const sponsorScreenMat = track(new THREE.MeshBasicMaterial({ map: currentSponsorTex }));
   const sponsorScreenMesh = new THREE.Mesh(track(new THREE.PlaneGeometry(0.60, 1.38)), sponsorScreenMat);
   sponsorScreenMesh.position.set(0, 0.88, 0.048);
   sponsorGroup.add(sponsorScreenMesh);
@@ -1418,7 +1510,6 @@ export function buildBroadcastStudio(
 
   // ===========================================================================
   // SHARED: Ocean Foods Lambada Right-Wing 3D Sponsor Totem Display
-  // Symmetric counterpart to left 4B totem, showcasing real Lambada X5 & Mix packs
   // ===========================================================================
   const lambadaGroup = new THREE.Group();
   lambadaGroup.name = 'sponsor_totem_lambada';
@@ -1430,15 +1521,12 @@ export function buildBroadcastStudio(
   const lPole = new THREE.Mesh(track(new THREE.CylinderGeometry(0.038, 0.046, 0.78, 16)), darkMetalMat);
   lPole.position.y = -0.35;
   lambadaGroup.add(lPole);
-
   const lBase = new THREE.Mesh(track(new THREE.BoxGeometry(0.76, 0.08, 0.28)), darkMetalMat);
   lBase.position.y = 0.04;
   lambadaGroup.add(lBase);
-
   const lBody = new THREE.Mesh(track(new THREE.BoxGeometry(0.68, 1.56, 0.09)), darkMetalMat);
   lBody.position.y = 0.86;
   lambadaGroup.add(lBody);
-
   const lTrim = new THREE.Mesh(
     track(new THREE.BoxGeometry(0.70, 0.03, 0.11)),
     track(new THREE.MeshBasicMaterial({ color: 0xf59e0b })),
@@ -1447,11 +1535,7 @@ export function buildBroadcastStudio(
   lambadaGroup.add(lTrim);
 
   let currentLambadaTex = createLambadaScreenTexture(maxAnisotropy, null, null);
-  const lambadaScreenMat = track(
-    new THREE.MeshBasicMaterial({
-      map: currentLambadaTex,
-    }),
-  );
+  const lambadaScreenMat = track(new THREE.MeshBasicMaterial({ map: currentLambadaTex }));
   const lambadaScreenMesh = new THREE.Mesh(track(new THREE.PlaneGeometry(0.60, 1.38)), lambadaScreenMat);
   lambadaScreenMesh.position.set(0, 0.88, 0.048);
   lambadaGroup.add(lambadaScreenMesh);
@@ -1509,6 +1593,10 @@ export function buildBroadcastStudio(
   const targetLedColor = new THREE.Color(initialShow.deskLedHex);
   const targetGoldColor = new THREE.Color(initialShow.accentHex);
   let targetAmbient = initialShow.ambientIntensity;
+  let baseAmbientForSet = initialShow.ambientIntensity;
+  const baseKeyHex = new THREE.Color(initialShow.keyLightHex);
+  const baseFillHex = new THREE.Color(initialShow.fillLightHex);
+  const baseRimHex = new THREE.Color(initialShow.rimLightHex);
 
   const rebuildSponsorTex = (accentHex: string, label: string, tagline: string, img: HTMLImageElement | null) => {
     const nextTex = createSponsorScreenTexture(accentHex, label, tagline, maxAnisotropy, img);
@@ -1539,8 +1627,272 @@ export function buildBroadcastStudio(
   const syncTotemVisibility = () => {
     const isConceptPreview =
       currentActiveSet === 'daylight_loft' || currentActiveSet === 'brand_demo_stage';
-    sponsorGroup.visible = desiredSponsorVisible && !isConceptPreview;
-    lambadaGroup.visible = desiredSponsorVisible && !isConceptPreview;
+    const sideScreensChecked = activeDecorState ? activeDecorState.visibility.sideScreens : true;
+    sponsorGroup.visible = desiredSponsorVisible && !isConceptPreview && sideScreensChecked;
+    lambadaGroup.visible = desiredSponsorVisible && !isConceptPreview && sideScreensChecked;
+  };
+
+  const buildCustomDecorItemGroup = (
+    item: StudioDecorItem,
+    resolved: ResolvedPlacement,
+  ): THREE.Group => {
+    const grp = new THREE.Group();
+    grp.position.set(resolved.x, resolved.y, resolved.z);
+    grp.rotation.y = resolved.rotY;
+
+    if (item.kind === 'ad_banner') {
+      const standMat = trackDyn(new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.35, metalness: 0.72 }));
+      const base = new THREE.Mesh(trackDyn(new THREE.CylinderGeometry(0.24, 0.28, 0.04, 24)), standMat);
+      base.position.y = 0.02;
+      grp.add(base);
+      const spine = new THREE.Mesh(trackDyn(new THREE.CylinderGeometry(0.02, 0.024, 1.58, 12)), standMat);
+      spine.position.set(0, 0.80, -0.04);
+      grp.add(spine);
+      const frame = new THREE.Mesh(trackDyn(new THREE.BoxGeometry(0.62, 1.48, 0.04)), brassMatShared);
+      frame.position.set(0, 0.96, 0);
+      grp.add(frame);
+      const faceMat =
+        item.brandVariant === 'lambada'
+          ? lambadaScreenMat
+          : item.brandVariant === 'noub'
+            ? sharedFlatScreenMat
+            : sponsorScreenMat;
+      const panel = new THREE.Mesh(trackDyn(new THREE.PlaneGeometry(0.56, 1.38)), faceMat);
+      panel.position.set(0, 0.96, 0.025);
+      grp.add(panel);
+    } else if (item.kind === 'armchair') {
+      const fabric = trackDyn(new THREE.MeshStandardMaterial({ color: 0x14532d, roughness: 0.86, metalness: 0.04 }));
+      grp.add(buildVelvetArmchair(fabric, darkWoodMat, brassMatShared, 0, 0, 0));
+    } else if (item.kind === 'guest_chair') {
+      const gLeather = trackDyn(new THREE.MeshStandardMaterial({ color: 0x8b5a36, roughness: 0.56, metalness: 0.06 }));
+      grp.add(buildExecutiveChair(gLeather, metalMat, 0, 0, 0));
+    } else if (item.kind === 'extra_screen') {
+      const base = new THREE.Mesh(trackDyn(new THREE.CylinderGeometry(0.28, 0.32, 0.05, 24)), darkMetalMat);
+      base.position.y = 0.025;
+      grp.add(base);
+      const stem = new THREE.Mesh(trackDyn(new THREE.CylinderGeometry(0.03, 0.035, 1.25, 12)), darkMetalMat);
+      stem.position.set(0, 0.65, -0.04);
+      grp.add(stem);
+      const bezel = new THREE.Mesh(trackDyn(new THREE.BoxGeometry(0.92, 0.62, 0.05)), darkMetalMat);
+      bezel.position.set(0, 1.38, 0);
+      grp.add(bezel);
+      const scr = new THREE.Mesh(trackDyn(new THREE.PlaneGeometry(0.84, 0.54)), sharedFlatScreenMat);
+      scr.position.set(0, 1.38, 0.028);
+      grp.add(scr);
+    } else if (item.kind === 'plant') {
+      grp.add(buildStudioPlant(0, 0, 0.96));
+    } else if (item.kind === 'product_display') {
+      const base = new THREE.Mesh(trackDyn(new THREE.CylinderGeometry(0.32, 0.38, 0.08, 28)), darkMetalMat);
+      base.position.y = 0.04;
+      grp.add(base);
+      const colMat = trackDyn(new THREE.MeshStandardMaterial({ color: 0x0f2544, roughness: 0.32, metalness: 0.25 }));
+      const col = new THREE.Mesh(trackDyn(new THREE.CylinderGeometry(0.22, 0.26, 0.78, 28)), colMat);
+      col.position.y = 0.47;
+      grp.add(col);
+      const cap = new THREE.Mesh(trackDyn(new THREE.CylinderGeometry(0.26, 0.24, 0.04, 28)), frostedWhiteMat);
+      cap.position.y = 0.88;
+      grp.add(cap);
+      const glow = new THREE.Mesh(trackDyn(new THREE.TorusGeometry(0.25, 0.012, 8, 32)), ledAccentMat);
+      glow.rotation.x = Math.PI / 2;
+      glow.position.y = 0.86;
+      grp.add(glow);
+      const box = new THREE.Mesh(trackDyn(new THREE.BoxGeometry(0.28, 0.20, 0.12)), productScreenMat);
+      box.position.y = 1.04;
+      grp.add(box);
+    } else if (item.kind === 'side_table') {
+      const base = new THREE.Mesh(trackDyn(new THREE.CylinderGeometry(0.16, 0.22, 0.04, 20)), brassMatShared);
+      base.position.y = 0.02;
+      grp.add(base);
+      const leg = new THREE.Mesh(trackDyn(new THREE.CylinderGeometry(0.025, 0.025, 0.50, 12)), darkMetalMat);
+      leg.position.y = 0.27;
+      grp.add(leg);
+      const marble = trackDyn(new THREE.MeshPhysicalMaterial({ color: 0xf4efe6, roughness: 0.24, clearcoat: 0.5 }));
+      const top = new THREE.Mesh(trackDyn(new THREE.CylinderGeometry(0.32, 0.32, 0.032, 28)), marble);
+      top.position.y = 0.53;
+      grp.add(top);
+      const mug = buildBrandedMug(0.06, 0.546, 0.02, -0.3, 0.82);
+      grp.add(mug);
+    }
+
+    return grp;
+  };
+
+  const applyDecorStateRuntime = (decor: StudioDecorState) => {
+    activeDecorState = decor;
+    const buckets = setBuckets[currentActiveSet];
+
+    // 1) Toggle built-in studio element visibility cleanly via Checkboxes
+    const swapDeskActive = decor.swaps.deskShape !== 'studio_default';
+    const swapChairsActive = decor.swaps.chairStyle !== 'studio_default';
+
+    (Object.keys(buckets) as DecorElementKey[]).forEach((key) => {
+      const checked = decor.visibility[key];
+      const forceHiddenBySwap =
+        (key === 'desk' && swapDeskActive) || (key === 'chairs' && swapChairsActive);
+      const finalVis = checked && !forceHiddenBySwap;
+      buckets[key].forEach((obj) => {
+        obj.visible = finalVis;
+      });
+    });
+    syncTotemVisibility();
+
+    // 2) Clear and rebuild custom desk / chair swaps & added decor items
+    disposeDynamic();
+
+    // Resolve desk surface finish material for both custom & swapped finishes
+    const deskFinishMap: Record<StudioDecorState['swaps']['deskFinish'], { color: number; roughness: number; metalness: number }> = {
+      default: { color: 0xf1ede4, roughness: 0.32, metalness: 0.06 },
+      walnut: { color: 0x3b2416, roughness: 0.52, metalness: 0.08 },
+      warm_oak: { color: 0x9c734b, roughness: 0.54, metalness: 0.04 },
+      marble_white: { color: 0xf5f5f4, roughness: 0.20, metalness: 0.05 },
+      smoked_glass: { color: 0x0b121c, roughness: 0.14, metalness: 0.28 },
+    };
+    const chosenDeskSpec = deskFinishMap[decor.swaps.deskFinish];
+
+    if (decor.swaps.deskFinish !== 'default') {
+      warmOakMat.color.setHex(chosenDeskSpec.color);
+      frostedWhiteMat.color.setHex(chosenDeskSpec.color);
+      deskGlassMat.color.setHex(chosenDeskSpec.color);
+    } else {
+      warmOakMat.color.setHex(0x8e6946);
+      frostedWhiteMat.color.setHex(0xeaf0f6);
+      deskGlassMat.color.setHex(0x0b121c);
+    }
+
+    if (swapDeskActive && decor.visibility.desk) {
+      const customTopMat = trackDyn(
+        new THREE.MeshPhysicalMaterial({
+          color: chosenDeskSpec.color,
+          roughness: chosenDeskSpec.roughness,
+          metalness: chosenDeskSpec.metalness,
+          clearcoat: 0.45,
+        }),
+      );
+      const customBodyMat = trackDyn(
+        new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.48, metalness: 0.14 }),
+      );
+      const ds = decor.swaps.deskShape;
+      if (ds === 'round_lounge') {
+        const t = new THREE.Mesh(trackDyn(new THREE.CylinderGeometry(0.62, 0.62, 0.045, 36)), customTopMat);
+        t.position.set(0, 0.45, deskZ + 0.14);
+        customDeskGroup.add(t);
+        const leg = new THREE.Mesh(trackDyn(new THREE.CylinderGeometry(0.24, 0.30, 0.43, 24)), customBodyMat);
+        leg.position.set(0, 0.215, deskZ + 0.14);
+        customDeskGroup.add(leg);
+      } else if (ds === 'l_editorial') {
+        const top = new THREE.Mesh(trackDyn(new THREE.BoxGeometry(2.38, 0.055, 0.72)), customTopMat);
+        top.position.set(0.12, deskH + 0.015, deskZ);
+        customDeskGroup.add(top);
+        const wing = new THREE.Mesh(trackDyn(new THREE.BoxGeometry(0.62, 0.055, 0.68)), customTopMat);
+        wing.position.set(1.06, deskH + 0.015, deskZ - 0.24);
+        customDeskGroup.add(wing);
+        const body = new THREE.Mesh(trackDyn(new THREE.BoxGeometry(2.14, deskH - 0.04, 0.44)), customBodyMat);
+        body.position.set(0.12, (deskH - 0.04) / 2, deskZ + 0.10);
+        customDeskGroup.add(body);
+      } else if (ds === 'compact_podium') {
+        const top = new THREE.Mesh(trackDyn(new THREE.BoxGeometry(1.94, 0.055, 0.72)), customTopMat);
+        top.position.set(0.32, deskH + 0.015, deskZ);
+        customDeskGroup.add(top);
+        const body = new THREE.Mesh(trackDyn(new THREE.BoxGeometry(1.76, deskH - 0.03, 0.46)), customBodyMat);
+        body.position.set(0.32, (deskH - 0.03) / 2, deskZ + 0.05);
+        customDeskGroup.add(body);
+      } else {
+        // curved_news
+        const top = new THREE.Mesh(trackDyn(new THREE.BoxGeometry(2.58, 0.055, 0.76)), customTopMat);
+        top.position.set(0, deskH + 0.015, deskZ + 0.02);
+        customDeskGroup.add(top);
+        const front = new THREE.Mesh(trackDyn(new THREE.BoxGeometry(2.40, deskH - 0.04, 0.46)), deskFrontMat);
+        front.position.set(0, (deskH - 0.04) / 2, deskZ + 0.12);
+        customDeskGroup.add(front);
+      }
+    }
+
+    if (swapChairsActive && decor.visibility.chairs) {
+      const seats = getStudioAnchorPlacements(currentActiveSet);
+      const cs = decor.swaps.chairStyle;
+      const matColor =
+        cs === 'executive_camel'
+          ? 0x92542b
+          : cs === 'velvet_armchair'
+            ? 0x3b2a4a
+            : cs === 'emerald_armchair'
+              ? 0x14532d
+              : 0x181c24;
+      const cMat = trackDyn(
+        new THREE.MeshStandardMaterial({
+          color: matColor,
+          roughness: cs.includes('armchair') ? 0.88 : 0.56,
+          metalness: 0.06,
+        }),
+      );
+      const isLounge = cs === 'velvet_armchair' || cs === 'emerald_armchair';
+      for (const seat of [seats.A, seats.B]) {
+        const ch = isLounge
+          ? buildVelvetArmchair(cMat, darkWoodMat, brassMatShared, seat.position[0], seat.position[2], seat.rotationY)
+          : buildExecutiveChair(cMat, metalMat, seat.position[0], seat.position[2], seat.rotationY);
+        customChairsGroup.add(ch);
+      }
+    }
+
+    // 3) Floor & Wall Tonal Finishes
+    const floorHexMap: Record<StudioDecorState['swaps']['floorFinish'], number | null> = {
+      default: null,
+      dark_espresso: 0x2a1d14,
+      slate_graphite: 0x182230,
+      warm_oak: 0x6f553c,
+      travertine: 0xcabaa3,
+    };
+    const nextFloorHex = floorHexMap[decor.swaps.floorFinish] ?? resolveDefaultFloorHex(currentActiveSet);
+    floorMat.color.setHex(nextFloorHex);
+
+    const wallTintMap: Record<StudioDecorState['swaps']['wallTone'], number> = {
+      default: 0xffffff,
+      deep_teal: 0x8cc0c8,
+      warm_sand: 0xf7e6cb,
+      midnight_cobalt: 0x8aa8d8,
+      studio_pearl: 0xffffff,
+    };
+    const wTint = wallTintMap[decor.swaps.wallTone];
+    sharedWallMat.color.setHex(wTint);
+    conceptWallMatA.color.setHex(wTint);
+    conceptWallMatC.color.setHex(wTint);
+
+    // 4) Lighting Mood Override (preserving crisp contrast or reverting cleanly)
+    const mood = decor.swaps.lightingMood;
+    if (mood === 'daylight_editorial') {
+      targetKeyColor.set('#FFF6E3');
+      targetFillColor.set('#CFE7FB');
+      targetRimColor.set('#FDE68A');
+      targetAmbient = 1.18;
+    } else if (mood === 'warm_golden') {
+      targetKeyColor.set('#FFE6BF');
+      targetFillColor.set('#FCD9B8');
+      targetRimColor.set('#F59E0B');
+      targetAmbient = 1.05;
+    } else if (mood === 'crisp_commercial') {
+      targetKeyColor.set('#FFFFFF');
+      targetFillColor.set('#E0F2FE');
+      targetRimColor.set('#7DD3FC');
+      targetAmbient = 1.24;
+    } else if (mood === 'evening_dramatic') {
+      targetKeyColor.set('#FFEEDD');
+      targetFillColor.set('#64748B');
+      targetRimColor.set('#F59E0B');
+      targetAmbient = 0.72;
+    } else {
+      targetKeyColor.copy(baseKeyHex);
+      targetFillColor.copy(baseFillHex);
+      targetRimColor.copy(baseRimHex);
+      targetAmbient = baseAmbientForSet;
+    }
+
+    // 5) Build & Place Collision-Resolved Added Decor Items
+    const resolvedSoFar: ResolvedPlacement[] = [];
+    for (const item of decor.addedItems) {
+      const resolved = resolveDecorPlacement(item, resolvedSoFar, currentActiveSet);
+      resolvedSoFar.push(resolved);
+      customAddedGroup.add(buildCustomDecorItemGroup(item, resolved));
+    }
   };
 
   return {
@@ -1561,16 +1913,18 @@ export function buildBroadcastStudio(
         conceptWallTexA.dispose();
         conceptWallTexA = nextConceptA;
 
-        targetKeyColor.set('#FFF5E0');
-        targetFillColor.set('#E0F2FE');
-        targetRimColor.set('#FDE68A');
+        baseKeyHex.set('#FFF5E0');
+        baseFillHex.set('#CBE4FA');
+        baseRimHex.set('#FDE68A');
+        baseAmbientForSet = 1.18;
+
+        targetKeyColor.copy(baseKeyHex);
+        targetFillColor.copy(baseFillHex);
+        targetRimColor.copy(baseRimHex);
         targetLedColor.set('#B45309');
         targetGoldColor.set('#C2954E');
-        targetAmbient = 1.38;
-        return;
-      }
-
-      if (targetSet === 'brand_demo_stage') {
+        targetAmbient = baseAmbientForSet;
+      } else if (targetSet === 'brand_demo_stage') {
         const nextConceptC = createConceptBackdropTexture('brand_demo_stage', show, maxAnisotropy, nextLang);
         conceptWallMatC.map = nextConceptC;
         conceptWallMatC.needsUpdate = true;
@@ -1578,36 +1932,52 @@ export function buildBroadcastStudio(
         conceptWallTexC = nextConceptC;
         rebuildProductStageTex(nextLang);
 
-        targetKeyColor.set('#FFFFFF');
-        targetFillColor.set('#E0F2FE');
-        targetRimColor.set('#BAE6FD');
+        baseKeyHex.set('#FFFFFF');
+        baseFillHex.set('#D4E8F8');
+        baseRimHex.set('#7DD3FC');
+        baseAmbientForSet = 1.22;
+
+        targetKeyColor.copy(baseKeyHex);
+        targetFillColor.copy(baseFillHex);
+        targetRimColor.copy(baseRimHex);
         targetLedColor.set('#0284C7');
         targetGoldColor.set('#0EA5E9');
-        targetAmbient = 1.44;
-        return;
+        targetAmbient = baseAmbientForSet;
+      } else {
+        const nextWallTex = createShowBackdropTexture(show, maxAnisotropy, nextLang);
+        sharedWallMat.map = nextWallTex;
+        sharedWallMat.needsUpdate = true;
+        sharedFlatScreenMat.map = nextWallTex;
+        sharedFlatScreenMat.needsUpdate = true;
+        currentBackdropTex.dispose();
+        currentBackdropTex = nextWallTex;
+
+        const nextDeskTex = createDeskFrontTexture(show, maxAnisotropy);
+        deskFrontMat.map = nextDeskTex;
+        deskFrontMat.emissiveMap = nextDeskTex;
+        deskFrontMat.needsUpdate = true;
+        currentDeskTex.dispose();
+        currentDeskTex = nextDeskTex;
+
+        baseKeyHex.set(show.keyLightHex);
+        baseFillHex.set(show.fillLightHex);
+        baseRimHex.set(show.rimLightHex);
+        baseAmbientForSet = show.ambientIntensity;
+
+        targetKeyColor.copy(baseKeyHex);
+        targetFillColor.copy(baseFillHex);
+        targetRimColor.copy(baseRimHex);
+        targetLedColor.set(show.deskLedHex);
+        targetGoldColor.set(show.accentHex);
+        targetAmbient = baseAmbientForSet;
       }
 
-      const nextWallTex = createShowBackdropTexture(show, maxAnisotropy, nextLang);
-      sharedWallMat.map = nextWallTex;
-      sharedWallMat.needsUpdate = true;
-      sharedFlatScreenMat.map = nextWallTex;
-      sharedFlatScreenMat.needsUpdate = true;
-      currentBackdropTex.dispose();
-      currentBackdropTex = nextWallTex;
-
-      const nextDeskTex = createDeskFrontTexture(show, maxAnisotropy);
-      deskFrontMat.map = nextDeskTex;
-      deskFrontMat.emissiveMap = nextDeskTex;
-      deskFrontMat.needsUpdate = true;
-      currentDeskTex.dispose();
-      currentDeskTex = nextDeskTex;
-
-      targetKeyColor.set(show.keyLightHex);
-      targetFillColor.set(show.fillLightHex);
-      targetRimColor.set(show.rimLightHex);
-      targetLedColor.set(show.deskLedHex);
-      targetGoldColor.set(show.accentHex);
-      targetAmbient = show.ambientIntensity;
+      if (activeDecorState) {
+        applyDecorStateRuntime(activeDecorState);
+      }
+    },
+    applyDecorState(decor) {
+      applyDecorStateRuntime(decor);
     },
     updateSponsorScreen({ visible, accentHex, label, tagline, logoUrl }) {
       desiredSponsorVisible = visible;
@@ -1660,6 +2030,7 @@ export function buildBroadcastStudio(
     },
     dispose() {
       void currentShowRef;
+      disposeDynamic();
       currentBackdropTex.dispose();
       currentDeskTex.dispose();
       currentSponsorTex.dispose();

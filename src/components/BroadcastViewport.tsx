@@ -9,8 +9,11 @@ import type {
   BroadcastOverlayState,
   CameraMotionId,
   CameraShotId,
+  CharacterCandidateId,
+  ComparisonCameraFocus,
   ShowTheme,
   StudioConceptPreviewId,
+  StudioDecorState,
   VisemeKeyframe,
 } from '../types/studio';
 import type { LangId } from './ThemeSystem';
@@ -24,6 +27,11 @@ import {
 import { getAnchorPersona } from '../studio/anchorCatalog';
 import { broadcastAudio } from '../studio/audioEngine';
 import { getTransparentCutout, loadCutoutDataUrl } from '../studio/imageCutout';
+import {
+  createCharacterComparisonStage,
+  type CharacterComparisonStage,
+} from '../studio/characterComparison';
+import { getComparisonCameraPreset } from '../studio/characterComparisonData';
 
 export interface AudioMuxBenchmarkResult {
   blobUrl: string;
@@ -46,6 +54,12 @@ export interface BroadcastViewportProps {
   lang: LangId;
   show: ShowTheme;
   studioPreview: StudioConceptPreviewId;
+  decorState: StudioDecorState;
+  comparisonMode: boolean;
+  comparisonFocus: ComparisonCameraFocus;
+  comparisonActiveSpeaker: 'all' | CharacterCandidateId | null;
+  comparisonProgress01: number;
+  comparisonTimeline: VisemeKeyframe[] | null;
   reelsSafeGuide: boolean;
   slotA: AnchorSlotConfig;
   slotB: AnchorSlotConfig;
@@ -537,6 +551,12 @@ export const BroadcastViewport = React.forwardRef<BroadcastViewportHandle, Broad
       lang,
       show,
       studioPreview,
+      decorState,
+      comparisonMode,
+      comparisonFocus,
+      comparisonActiveSpeaker,
+      comparisonProgress01,
+      comparisonTimeline,
       reelsSafeGuide,
       slotA,
       slotB,
@@ -559,6 +579,7 @@ export const BroadcastViewport = React.forwardRef<BroadcastViewportHandle, Broad
     const mountRef = useRef<HTMLDivElement | null>(null);
     const [loadingA, setLoadingA] = useState(true);
     const [loadingB, setLoadingB] = useState(true);
+    const [loadingComparison, setLoadingComparison] = useState(false);
     const [tickerOffsetSec, setTickerOffsetSec] = useState(0);
 
     // Transparent cutout data URLs for DOM <img> tags (zero white boxes!)
@@ -633,6 +654,10 @@ export const BroadcastViewport = React.forwardRef<BroadcastViewportHandle, Broad
       lang,
       cameraShot,
       cameraMotion,
+      comparisonMode,
+      comparisonActiveSpeaker,
+      comparisonProgress01,
+      comparisonTimeline,
     });
     stateRef.current = {
       activeSpeaker,
@@ -645,9 +670,14 @@ export const BroadcastViewport = React.forwardRef<BroadcastViewportHandle, Broad
       lang,
       cameraShot,
       cameraMotion,
+      comparisonMode,
+      comparisonActiveSpeaker,
+      comparisonProgress01,
+      comparisonTimeline,
     };
 
     const studioRef = useRef<BroadcastStudioRig | null>(null);
+    const comparisonStageRef = useRef<CharacterComparisonStage | null>(null);
     const anchorARef = useRef<StudioAnchorController | null>(null);
     const anchorBRef = useRef<StudioAnchorController | null>(null);
     const anchorAPersonaIdRef = useRef<string | null>(null);
@@ -1065,22 +1095,30 @@ export const BroadcastViewport = React.forwardRef<BroadcastViewportHandle, Broad
         }
 
         controls.update();
-        studio.update(dt, elapsed);
+        if (st.comparisonMode && comparisonStageRef.current) {
+          comparisonStageRef.current.update(dt, elapsed, {
+            activeSpeaker: st.comparisonActiveSpeaker,
+            timeline: st.comparisonTimeline,
+            progress01: st.comparisonProgress01,
+          });
+        } else {
+          studio.update(dt, elapsed);
 
-        anchorARef.current?.update(dt, elapsed, {
-          isSpeaking: st.activeSpeaker === 'A',
-          partnerSpeaking: st.activeSpeaker === 'B',
-          timeline: st.activeSpeaker === 'A' ? st.activeTimeline : null,
-          progress01: st.activeSpeaker === 'A' ? st.speechProgress01 : 0,
-          lookAtPartnerYaw: 1,
-        });
-        anchorBRef.current?.update(dt, elapsed, {
-          isSpeaking: st.activeSpeaker === 'B',
-          partnerSpeaking: st.activeSpeaker === 'A',
-          timeline: st.activeSpeaker === 'B' ? st.activeTimeline : null,
-          progress01: st.activeSpeaker === 'B' ? st.speechProgress01 : 0,
-          lookAtPartnerYaw: -1,
-        });
+          anchorARef.current?.update(dt, elapsed, {
+            isSpeaking: st.activeSpeaker === 'A',
+            partnerSpeaking: st.activeSpeaker === 'B',
+            timeline: st.activeSpeaker === 'A' ? st.activeTimeline : null,
+            progress01: st.activeSpeaker === 'A' ? st.speechProgress01 : 0,
+            lookAtPartnerYaw: 1,
+          });
+          anchorBRef.current?.update(dt, elapsed, {
+            isSpeaking: st.activeSpeaker === 'B',
+            partnerSpeaking: st.activeSpeaker === 'A',
+            timeline: st.activeSpeaker === 'B' ? st.activeTimeline : null,
+            progress01: st.activeSpeaker === 'B' ? st.speechProgress01 : 0,
+            lookAtPartnerYaw: -1,
+          });
+        }
 
         renderer.render(scene, camera);
 
@@ -1115,6 +1153,8 @@ export const BroadcastViewport = React.forwardRef<BroadcastViewportHandle, Broad
         anchorBRef.current?.dispose();
         anchorARef.current = null;
         anchorBRef.current = null;
+        comparisonStageRef.current?.dispose();
+        comparisonStageRef.current = null;
         studio.dispose();
         controls.dispose();
         envRT.dispose();
@@ -1143,21 +1183,99 @@ export const BroadcastViewport = React.forwardRef<BroadcastViewportHandle, Broad
         anchorBRef.current.root.rotation.y = seats.B.rotationY;
       }
 
-      if (sceneRef.current) {
+      if (sceneRef.current && !comparisonMode) {
+        const isDaylightSet = activeSetId === 'daylight_loft' || activeSetId === 'brand_demo_stage';
         const bgHex =
           activeSetId === 'daylight_loft'
-            ? '#E6DDD0'
+            ? '#D6CCB9'
             : activeSetId === 'brand_demo_stage'
-              ? '#E4ECF4'
+              ? '#DDE6F0'
               : '#060d18';
         (sceneRef.current.background as THREE.Color).set(bgHex);
         if (sceneRef.current.fog instanceof THREE.Fog) {
           sceneRef.current.fog.color.set(bgHex);
+          sceneRef.current.fog.near = isDaylightSet ? 10.5 : 7.5;
+          sceneRef.current.fog.far = isDaylightSet ? 24.0 : 16.0;
         }
       }
 
-      applyShot(cameraShot, 'smooth', activeSetId);
-    }, [show, lang, activeSetId]);
+      if (!comparisonMode) {
+        applyShot(cameraShot, 'smooth', activeSetId);
+      }
+    }, [show, lang, activeSetId, comparisonMode]);
+
+    // Sync Smart Modular Decor & Swaps live
+    useEffect(() => {
+      studioRef.current?.applyDecorState(decorState);
+    }, [decorState, show, activeSetId]);
+
+    // Isolated Reversible 3-Character Comparison Stage Scene (Step 3)
+    useEffect(() => {
+      const scene = sceneRef.current;
+      if (!scene) return;
+
+      if (!comparisonMode) {
+        comparisonStageRef.current?.dispose();
+        comparisonStageRef.current = null;
+        if (studioRef.current) studioRef.current.root.visible = true;
+        if (anchorARef.current) anchorARef.current.root.visible = true;
+        if (anchorBRef.current) anchorBRef.current.root.visible = true;
+        setLoadingComparison(false);
+        return;
+      }
+
+      if (studioRef.current) studioRef.current.root.visible = false;
+      if (anchorARef.current) anchorARef.current.root.visible = false;
+      if (anchorBRef.current) anchorBRef.current.root.visible = false;
+
+      (scene.background as THREE.Color).set('#DCE3EC');
+      if (scene.fog instanceof THREE.Fog) {
+        scene.fog.color.set('#DCE3EC');
+        scene.fog.near = 11.5;
+        scene.fog.far = 26;
+      }
+
+      let cancelled = false;
+      setLoadingComparison(true);
+      createCharacterComparisonStage(maxAnisoRef.current, lang)
+        .then((stage) => {
+          if (cancelled || !sceneRef.current) {
+            stage.dispose();
+            return;
+          }
+          comparisonStageRef.current?.dispose();
+          comparisonStageRef.current = stage;
+          sceneRef.current.add(stage.root);
+          const preset = getComparisonCameraPreset(comparisonFocus);
+          camBasePos.current.set(...preset.position);
+          camBaseLook.current.set(...preset.target);
+          camBaseFov.current = preset.fov;
+          camMoveSpeed.current = 7.5;
+          camUserDragging.current = false;
+          camTransitioning.current = true;
+          setLoadingComparison(false);
+        })
+        .catch((err) => {
+          console.error('Failed to initialize character comparison stage:', err);
+          setLoadingComparison(false);
+        });
+
+      return () => {
+        cancelled = true;
+      };
+    }, [comparisonMode, lang]);
+
+    // Sync Comparison Stage Camera Focus
+    useEffect(() => {
+      if (!comparisonMode) return;
+      const preset = getComparisonCameraPreset(comparisonFocus);
+      camBasePos.current.set(...preset.position);
+      camBaseLook.current.set(...preset.target);
+      camBaseFov.current = preset.fov;
+      camMoveSpeed.current = 7.5;
+      camUserDragging.current = false;
+      camTransitioning.current = true;
+    }, [comparisonMode, comparisonFocus]);
 
     // Sync 4B Sponsor 3D Side-Totem Display live
     useEffect(() => {
@@ -1181,8 +1299,9 @@ export const BroadcastViewport = React.forwardRef<BroadcastViewportHandle, Broad
 
     // Trigger choreographed Director Camera Shot switch
     useEffect(() => {
+      if (comparisonMode) return;
       applyShot(cameraShot, cameraMotion, activeSetId);
-    }, [cameraShot, cameraMotion, cameraCutTick, activeSetId]);
+    }, [cameraShot, cameraMotion, cameraCutTick, activeSetId, comparisonMode]);
 
     // Load / hot-swap genuine Rocketbox Anchor A model
     useEffect(() => {
@@ -1209,6 +1328,7 @@ export const BroadcastViewport = React.forwardRef<BroadcastViewportHandle, Broad
           const seats = getStudioAnchorPlacements(stateRef.current.activeSetId);
           ctrl.root.position.set(...seats.A.position);
           ctrl.root.rotation.y = seats.A.rotationY;
+          ctrl.root.visible = !stateRef.current.comparisonMode;
           sceneRef.current.add(ctrl.root);
           anchorARef.current = ctrl;
           anchorAPersonaIdRef.current = persona.id;
@@ -1256,6 +1376,7 @@ export const BroadcastViewport = React.forwardRef<BroadcastViewportHandle, Broad
           const seats = getStudioAnchorPlacements(stateRef.current.activeSetId);
           ctrl.root.position.set(...seats.B.position);
           ctrl.root.rotation.y = seats.B.rotationY;
+          ctrl.root.visible = !stateRef.current.comparisonMode;
           sceneRef.current.add(ctrl.root);
           anchorBRef.current = ctrl;
           anchorBPersonaIdRef.current = persona.id;
@@ -1304,19 +1425,34 @@ export const BroadcastViewport = React.forwardRef<BroadcastViewportHandle, Broad
           </div>
         )}
 
-        {loadingAnchors && (
+        {(loadingAnchors || loadingComparison) && (
           <div className="pointer-events-none absolute inset-0 flex items-center justify-center bg-[#060d18]/75 z-30">
             <div className="text-center">
               <div className="text-lg font-extrabold tracking-widest text-amber-400">NOUB TV</div>
               <div className="text-xs text-slate-300 mt-1">
-                {lang === 'ar' ? 'جارٍ تجهيز الاستوديو والمذيعين...' : 'Preparing broadcast studio & anchors...'}
+                {loadingComparison
+                  ? lang === 'ar'
+                    ? 'جارٍ تجهيز مختبر مقارنة الشخصيات الثلاث...'
+                    : 'Preparing 3-candidate character comparison stage...'
+                  : lang === 'ar'
+                    ? 'جارٍ تجهيز الاستوديو والمذيعين...'
+                    : 'Preparing broadcast studio & anchors...'}
               </div>
             </div>
           </div>
         )}
 
+        {/* Comparison Mode Non-Destructive Header Pill */}
+        {comparisonMode && (
+          <div className="pointer-events-none fixed top-3.5 left-1/2 -translate-x-1/2 z-20 px-4 py-1.5 rounded-xl bg-[#071120]/90 border border-sky-400/70 text-xs font-extrabold text-sky-100 shadow-2xl">
+            {lang === 'ar'
+              ? 'مختبر مقارنة الشخصيات (3 نماذج تحت إضاءة وزاوية موحدة)'
+              : 'Character Evaluation Stage (3 Candidates · Matched Lighting & Framing)'}
+          </div>
+        )}
+
         {/* Broadcast Channel Bug (top-start away from right rail) */}
-        {overlay.showChannelBug && (
+        {!comparisonMode && overlay.showChannelBug && (
           <div
             className="pointer-events-none absolute top-3.5 z-10 flex items-center gap-2"
             style={{ [lang === 'ar' ? 'right' : 'left']: '64px' }}
@@ -1336,7 +1472,7 @@ export const BroadcastViewport = React.forwardRef<BroadcastViewportHandle, Broad
         )}
 
         {/* Unified On-Air Bottom Lower-Third Banner + Alternating Sponsor (4B <-> Lambada) */}
-        {(hasHeadlineBanner || overlay.showSponsor) && (
+        {!comparisonMode && (hasHeadlineBanner || overlay.showSponsor) && (
           <div
             className="pointer-events-none absolute z-10 max-w-[min(860px,calc(100vw-136px))] transition-all duration-300"
             style={{
@@ -1429,7 +1565,7 @@ export const BroadcastViewport = React.forwardRef<BroadcastViewportHandle, Broad
         )}
 
         {/* Scrolling Broadcast News Ticker */}
-        {overlay.showTicker && overlay.tickerText && (
+        {!comparisonMode && overlay.showTicker && overlay.tickerText && (
           <div
             className="pointer-events-none absolute bottom-0 inset-x-0 h-8 bg-[#07101d]/95 z-10 overflow-hidden flex items-center"
             style={{ borderTop: `2px solid ${show.accentHex}` }}

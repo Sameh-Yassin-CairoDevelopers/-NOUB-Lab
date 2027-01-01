@@ -97,3 +97,28 @@ test('STUDIO_CONCEPT_PREVIEWS A (daylight_loft) & C (brand_demo_stage) enforce d
   const wideA = getCameraShotForSet('wide', 'daylight_loft');
   assert.notEqual(wideA.target[0], 0);
 });
+
+import {
+  CHARACTER_CANDIDATE_REPORTS,
+  getComparisonCameraPreset,
+} from './characterComparisonData.ts';
+
+test('Character comparison stage evaluates 3 candidates with identical close-up camera framing', () => {
+  assert.equal(CHARACTER_CANDIDATE_REPORTS.length, 3);
+  const base = CHARACTER_CANDIDATE_REPORTS.find((c) => c.id === 'baseline_rocketbox')!;
+  const enh = CHARACTER_CANDIDATE_REPORTS.find((c) => c.id === 'enhanced_rocketbox')!;
+  const rpm = CHARACTER_CANDIDATE_REPORTS.find((c) => c.id === 'rpm_stylized_pro')!;
+
+  assert.equal(base.commercialSafe, true);
+  assert.equal(enh.commercialSafe, true);
+  assert.equal(rpm.commercialSafe, false);
+  assert.ok(rpm.triangles > base.triangles);
+
+  const cam1 = getComparisonCameraPreset('baseline_rocketbox');
+  const cam2 = getComparisonCameraPreset('enhanced_rocketbox');
+  const cam3 = getComparisonCameraPreset('rpm_stylized_pro');
+  assert.equal(cam1.fov, cam2.fov);
+  assert.equal(cam2.fov, cam3.fov);
+  assert.equal(cam1.position[2], cam2.position[2]);
+  assert.equal(cam2.position[2], cam3.position[2]);
+});

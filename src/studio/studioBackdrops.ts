@@ -1003,8 +1003,8 @@ export function createCueCardBackTexture(
 }
 
 /**
- * Architectural warm daylight & bright brand backdrop textures for Preview Concepts A & C.
- * Fundamentally distinct bright daytime aesthetics — zero dark neon aesthetics.
+ * Architectural warm daylight & crisp editorial contrast backdrop textures for Preview Concepts A & C.
+ * Balanced daylight luminance with deep architectural contrast piers — never washed-out monochrome or dark neon.
  */
 export function createConceptBackdropTexture(
   conceptId: 'daylight_loft' | 'brand_demo_stage',
@@ -1020,77 +1020,120 @@ export function createConceptBackdropTexture(
   const ctx = canvas.getContext('2d')!;
 
   if (conceptId === 'daylight_loft') {
-    // Warm sunlight plaster + architectural travertine daylight loft wall
-    const grad = ctx.createLinearGradient(0, 0, w, h);
-    grad.addColorStop(0, '#F6F1E7');
-    grad.addColorStop(0.55, '#EBE2D3');
-    grad.addColorStop(1, '#DED2BF');
-    ctx.fillStyle = grad;
+    // High-contrast warm limewash daylight bays framed by deep architectural petrol-teal & smoked walnut piers
+    const baseGrad = ctx.createLinearGradient(0, 0, w, h);
+    baseGrad.addColorStop(0, '#F3EDE2');
+    baseGrad.addColorStop(0.55, '#E4D8C5');
+    baseGrad.addColorStop(1, '#CFC0A9');
+    ctx.fillStyle = baseGrad;
     ctx.fillRect(0, 0, w, h);
 
-    // Warm morning sun shafts streaming diagonally from upper right window bay
-    const sunBeam = ctx.createLinearGradient(w * 0.48, 0, w * 0.85, h);
-    sunBeam.addColorStop(0, 'rgba(255, 250, 232, 0.72)');
-    sunBeam.addColorStop(0.5, 'rgba(254, 243, 199, 0.34)');
-    sunBeam.addColorStop(1, 'rgba(235, 226, 211, 0)');
+    // Deep editorial Petrol-Teal accent wall panels on outer wings creating sharp silhouette separation
+    for (const [px, pw] of [
+      [0, w * 0.25],
+      [w * 0.72, w * 0.28],
+    ] as const) {
+      const panelGrad = ctx.createLinearGradient(px, 0, px + pw, h);
+      panelGrad.addColorStop(0, '#163038');
+      panelGrad.addColorStop(0.55, '#1E424B');
+      panelGrad.addColorStop(1, '#12262C');
+      ctx.fillStyle = panelGrad;
+      ctx.fillRect(px, 0, pw, h);
+
+      // Fine vertical brushed walnut/brass dado battens on the teal piers
+      ctx.fillStyle = 'rgba(217, 164, 65, 0.26)';
+      ctx.fillRect(px === 0 ? pw - 10 : px, 0, 10, h);
+      ctx.fillStyle = 'rgba(255, 248, 232, 0.06)';
+      for (let sx = px + 26; sx < px + pw - 24; sx += 34) {
+        ctx.fillRect(sx, 0, 14, h);
+      }
+    }
+
+    // Espresso-framed architectural shadow dado along bottom skirting
+    ctx.fillStyle = '#241811';
+    ctx.fillRect(0, h * 0.87, w, h * 0.13);
+    ctx.fillStyle = '#C2954E';
+    ctx.fillRect(0, h * 0.866, w, 5);
+
+    // Warm morning sunlight shafts cutting cleanly across the stone bay
+    const sunBeam = ctx.createLinearGradient(w * 0.45, 0, w * 0.82, h);
+    sunBeam.addColorStop(0, 'rgba(255, 251, 235, 0.78)');
+    sunBeam.addColorStop(0.55, 'rgba(254, 243, 199, 0.28)');
+    sunBeam.addColorStop(1, 'rgba(228, 216, 197, 0)');
     ctx.fillStyle = sunBeam;
     ctx.beginPath();
-    ctx.moveTo(w * 0.56, 0);
-    ctx.lineTo(w * 0.92, 0);
-    ctx.lineTo(w * 0.72, h);
-    ctx.lineTo(w * 0.36, h);
+    ctx.moveTo(w * 0.48, 0);
+    ctx.lineTo(w * 0.73, 0);
+    ctx.lineTo(w * 0.62, h);
+    ctx.lineTo(w * 0.34, h);
     ctx.closePath();
     ctx.fill();
 
-    // Subtle lime-wash plaster horizontal stone seams
-    ctx.strokeStyle = 'rgba(138, 114, 86, 0.14)';
+    // Subtle lime-wash stone joint courses in the light center bay
+    ctx.strokeStyle = 'rgba(72, 54, 38, 0.18)';
     ctx.lineWidth = 2;
-    for (let y = 160; y < h; y += 170) {
+    for (let y = 170; y < h * 0.85; y += 170) {
       ctx.beginPath();
-      ctx.moveTo(0, y);
-      ctx.lineTo(w, y);
+      ctx.moveTo(w * 0.25, y);
+      ctx.lineTo(w * 0.72, y);
       ctx.stroke();
     }
 
-    // Refined editorial channel crest centered softly on matte limestone
+    // Sharp charcoal & antique brass editorial channel crest
     ctx.save();
     ctx.textAlign = 'center';
-    ctx.fillStyle = '#292524';
-    ctx.font = '800 54px "Cairo", "IBM Plex Sans Arabic", sans-serif';
-    ctx.fillText('NOUB LAB · EDITORIAL', w * 0.47, h * 0.32);
-    ctx.fillStyle = '#92400E';
+    ctx.fillStyle = '#1E1B18';
+    ctx.font = '900 54px "Cairo", "IBM Plex Sans Arabic", sans-serif';
+    ctx.fillText('NOUB LAB · EDITORIAL', w * 0.485, h * 0.31);
+    ctx.fillStyle = '#9A3412';
     ctx.font = '700 28px "Cairo", "IBM Plex Sans Arabic", sans-serif';
-    ctx.fillText(lang === 'ar' ? show.nameAr : show.nameEn, w * 0.47, h * 0.378);
+    ctx.fillText(lang === 'ar' ? show.nameAr : show.nameEn, w * 0.485, h * 0.368);
     ctx.restore();
   } else {
-    // Bright Brand & Demo Stage: Matte off-white & cool pearl gallery cyclorama
+    // Concept C: Crisp Pearl Daylight Cyclorama balanced against Deep Cobalt-Slate Studio Architecture
     const grad = ctx.createLinearGradient(0, 0, 0, h);
-    grad.addColorStop(0, '#F8FAFC');
-    grad.addColorStop(0.55, '#EDF2F7');
-    grad.addColorStop(1, '#DCE6F2');
+    grad.addColorStop(0, '#F4F7FB');
+    grad.addColorStop(0.55, '#E3EBF4');
+    grad.addColorStop(1, '#CBD8E8');
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, w, h);
 
-    // Soft studio softbox highlight halo behind right podium + left product bay
-    const haloLeft = ctx.createRadialGradient(w * 0.25, h * 0.44, 40, w * 0.25, h * 0.44, 420);
-    haloLeft.addColorStop(0, 'rgba(14, 165, 233, 0.15)');
-    haloLeft.addColorStop(1, 'rgba(237, 242, 247, 0)');
-    ctx.fillStyle = haloLeft;
+    // Deep Midnight-Cobalt & Graphite flanking architectural towers for rich foreground pop
+    for (const [bx, bw, accent] of [
+      [0, w * 0.19, '#38BDF8'],
+      [w * 0.81, w * 0.19, '#F59E0B'],
+    ] as const) {
+      const colGrad = ctx.createLinearGradient(bx, 0, bx + bw, h);
+      colGrad.addColorStop(0, '#0E213C');
+      colGrad.addColorStop(0.6, '#183459');
+      colGrad.addColorStop(1, '#091628');
+      ctx.fillStyle = colGrad;
+      ctx.fillRect(bx, 0, bw, h);
+
+      ctx.fillStyle = accent;
+      ctx.fillRect(bx === 0 ? bw - 8 : bx, 0, 8, h);
+    }
+
+    // Center dark slate wainscoting band + gold trim creating depth behind white podium
+    ctx.fillStyle = '#152438';
+    ctx.fillRect(0, h * 0.84, w, h * 0.16);
+    ctx.fillStyle = '#0284C7';
+    ctx.fillRect(0, h * 0.836, w, 6);
+
+    // Soft studio softbox highlight behind the presenter & pedestal bays
+    const haloCenter = ctx.createRadialGradient(w * 0.56, h * 0.40, 40, w * 0.56, h * 0.40, 430);
+    haloCenter.addColorStop(0, 'rgba(255, 255, 255, 0.92)');
+    haloCenter.addColorStop(1, 'rgba(227, 235, 244, 0)');
+    ctx.fillStyle = haloCenter;
     ctx.fillRect(0, 0, w, h);
 
-    const haloRight = ctx.createRadialGradient(w * 0.62, h * 0.42, 50, w * 0.62, h * 0.42, 460);
-    haloRight.addColorStop(0, 'rgba(255, 255, 255, 0.85)');
-    haloRight.addColorStop(1, 'rgba(237, 242, 247, 0)');
-    ctx.fillStyle = haloRight;
-    ctx.fillRect(0, 0, w, h);
-
-    // Subtle champagne/slate architectural grid lines
-    ctx.strokeStyle = 'rgba(15, 23, 42, 0.065)';
+    // Clean vertical architectural hairline joints
+    ctx.strokeStyle = 'rgba(15, 23, 42, 0.11)';
     ctx.lineWidth = 2;
-    for (let x = 180; x < w; x += 220) {
+    for (let x = w * 0.24; x < w * 0.78; x += 210) {
       ctx.beginPath();
       ctx.moveTo(x, 0);
-      ctx.lineTo(x, h);
+      ctx.lineTo(x, h * 0.835);
       ctx.stroke();
     }
 
@@ -1098,10 +1141,10 @@ export function createConceptBackdropTexture(
     ctx.textAlign = 'center';
     ctx.fillStyle = '#0F172A';
     ctx.font = '900 52px "Cairo", "IBM Plex Sans Arabic", sans-serif';
-    ctx.fillText('NOUB LAB · BRAND STAGE', w * 0.56, h * 0.31);
-    ctx.fillStyle = '#0284C7';
-    ctx.font = '700 28px "Cairo", "IBM Plex Sans Arabic", sans-serif';
-    ctx.fillText(lang === 'ar' ? 'استوديو الإعلانات وعروض المنتجات' : 'Commercial & Product Showcase', w * 0.56, h * 0.368);
+    ctx.fillText('NOUB LAB · BRAND STAGE', w * 0.55, h * 0.30);
+    ctx.fillStyle = '#0369A1';
+    ctx.font = '800 28px "Cairo", "IBM Plex Sans Arabic", sans-serif';
+    ctx.fillText(lang === 'ar' ? 'استوديو الإعلانات وعروض المنتجات' : 'Commercial & Product Showcase', w * 0.55, h * 0.36);
     ctx.restore();
   }
 
@@ -1113,7 +1156,7 @@ export function createConceptBackdropTexture(
 }
 
 /**
- * Generates crisp bright brand & product wall display texture for Concept C's broken-angle hero screen.
+ * Generates crisp contrasting brand & product wall display texture for Concept C's angled screen.
  */
 export function createProductStageScreenTexture(
   maxAnisotropy: number,
@@ -1129,47 +1172,50 @@ export function createProductStageScreenTexture(
   const ctx = canvas.getContext('2d')!;
 
   const grad = ctx.createLinearGradient(0, 0, w, h);
-  grad.addColorStop(0, '#FFFFFF');
-  grad.addColorStop(0.55, '#F1F5F9');
-  grad.addColorStop(1, '#E0F2FE');
+  grad.addColorStop(0, '#0C1B33');
+  grad.addColorStop(0.55, '#132A4A');
+  grad.addColorStop(1, '#091426');
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, w, h);
 
-  ctx.fillStyle = '#0284C7';
-  ctx.fillRect(0, 0, w, 14);
-  ctx.fillStyle = '#D97706';
-  ctx.fillRect(0, h - 14, w, 14);
+  ctx.fillStyle = '#38BDF8';
+  ctx.fillRect(0, 0, w, 12);
+  ctx.fillStyle = '#F59E0B';
+  ctx.fillRect(0, h - 12, w, 12);
 
   ctx.textAlign = 'center';
-  ctx.fillStyle = '#0F172A';
+  ctx.fillStyle = '#FFFFFF';
   ctx.font = '900 42px "Cairo", sans-serif';
-  ctx.fillText(lang === 'ar' ? 'منصة عرض المنتج المباشر' : 'LIVE PRODUCT HERO STAGE', w / 2, 86);
+  ctx.fillText(lang === 'ar' ? 'منصة عرض المنتج المباشر' : 'LIVE PRODUCT HERO STAGE', w / 2, 84);
 
-  ctx.fillStyle = '#0284C7';
+  ctx.fillStyle = '#7DD3FC';
   ctx.font = '700 24px "Cairo", sans-serif';
-  ctx.fillText(lang === 'ar' ? 'تجربة إعلانية نظيفة · NOUB LAB' : 'Clean Commercial Showcase · NOUB LAB', w / 2, 134);
+  ctx.fillText(lang === 'ar' ? 'تجربة إعلانية عالية التباين · NOUB LAB' : 'High-Contrast Commercial Stage · NOUB LAB', w / 2, 132);
 
   // Left card: Lambada product cutout
-  drawRoundedRect(ctx, 64, 186, 420, 400, 28);
+  drawRoundedRect(ctx, 64, 184, 420, 400, 28);
   ctx.fillStyle = '#3B0764';
   ctx.fill();
+  ctx.strokeStyle = '#F59E0B';
+  ctx.lineWidth = 4;
+  ctx.stroke();
   const prodCut = getTransparentCutout(productImg, 'flood-product');
   if (prodCut) {
     const r = Math.min(360 / prodCut.canvas.width, 320 / prodCut.canvas.height);
     const dw = prodCut.canvas.width * r;
     const dh = prodCut.canvas.height * r;
-    ctx.drawImage(prodCut.canvas, 64 + (420 - dw) / 2, 186 + (400 - dh) / 2, dw, dh);
+    ctx.drawImage(prodCut.canvas, 64 + (420 - dw) / 2, 184 + (400 - dh) / 2, dw, dh);
   } else {
     ctx.fillStyle = '#FDE68A';
     ctx.font = '900 44px "Cairo", sans-serif';
     ctx.fillText('LAMBADA X5', 274, 396);
   }
 
-  // Right card: 4B cutout badge
-  drawRoundedRect(ctx, 540, 186, 420, 400, 28);
+  // Right card: 4B cutout badge on luminous light-sky oval
+  drawRoundedRect(ctx, 540, 184, 420, 400, 28);
   ctx.fillStyle = '#E0F2FE';
   ctx.fill();
-  ctx.strokeStyle = '#0284C7';
+  ctx.strokeStyle = '#38BDF8';
   ctx.lineWidth = 4;
   ctx.stroke();
   const logoCut = getTransparentCutout(logoImg, 'chroma-logo');
@@ -1177,7 +1223,7 @@ export function createProductStageScreenTexture(
     const r = Math.min(280 / logoCut.canvas.width, 280 / logoCut.canvas.height);
     const dw = logoCut.canvas.width * r;
     const dh = logoCut.canvas.height * r;
-    ctx.drawImage(logoCut.canvas, 540 + (420 - dw) / 2, 186 + (340 - dh) / 2, dw, dh);
+    ctx.drawImage(logoCut.canvas, 540 + (420 - dw) / 2, 184 + (340 - dh) / 2, dw, dh);
   } else {
     ctx.fillStyle = '#0369A1';
     ctx.font = '900 112px "Cairo", sans-serif';
@@ -1187,7 +1233,7 @@ export function createProductStageScreenTexture(
   ctx.font = '800 24px "Cairo", sans-serif';
   ctx.fillText(lang === 'ar' ? 'شريك التنقل الذكي' : 'Smart Mobility Partner', 750, 545);
 
-  ctx.fillStyle = '#334155';
+  ctx.fillStyle = '#E2E8F0';
   ctx.font = '700 24px "Cairo", sans-serif';
   ctx.fillText(lang === 'ar' ? 'إضاءة نهارية متوازنة · لقطات 16:9 و 9:16 ريلز' : 'Balanced Studio Lighting · 16:9 & 9:16 Ready', w / 2, 668);
 

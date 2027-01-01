@@ -230,3 +230,133 @@ export interface FacialExpressionState {
   browOuterUp: number;
   dimple: number;
 }
+
+// =============================================================================
+// Modular Smart Studio Decor & Furniture Customizer (Step 2)
+// =============================================================================
+
+export type DecorElementKey =
+  | 'desk'
+  | 'chairs'
+  | 'mainScreen'
+  | 'sideScreens'
+  | 'bookcase'
+  | 'plants'
+  | 'lamps'
+  | 'mugs'
+  | 'micsTablets'
+  | 'productStage';
+
+export type DecorAddKind =
+  | 'ad_banner'
+  | 'armchair'
+  | 'guest_chair'
+  | 'extra_screen'
+  | 'plant'
+  | 'product_display'
+  | 'side_table';
+
+export type DecorPlacementZone =
+  | 'left_front'
+  | 'left_back'
+  | 'right_front'
+  | 'right_back'
+  | 'beside_desk_left'
+  | 'beside_desk_right'
+  | 'behind_hosts'
+  | 'center_front';
+
+export interface StudioDecorItem {
+  id: string;
+  kind: DecorAddKind;
+  zone: DecorPlacementZone;
+  brandVariant?: '4b' | 'lambada' | 'noub';
+}
+
+export type DeskShapeSwapId =
+  | 'studio_default'
+  | 'l_editorial'
+  | 'round_lounge'
+  | 'curved_news'
+  | 'compact_podium';
+
+export type ChairStyleSwapId =
+  | 'studio_default'
+  | 'executive_dark'
+  | 'executive_camel'
+  | 'velvet_armchair'
+  | 'emerald_armchair';
+
+export type DeskFinishId =
+  | 'default'
+  | 'walnut'
+  | 'warm_oak'
+  | 'marble_white'
+  | 'smoked_glass';
+
+export type FloorFinishId =
+  | 'default'
+  | 'dark_espresso'
+  | 'slate_graphite'
+  | 'warm_oak'
+  | 'travertine';
+
+export type WallToneId =
+  | 'default'
+  | 'deep_teal'
+  | 'warm_sand'
+  | 'midnight_cobalt'
+  | 'studio_pearl';
+
+export type LightingMoodId =
+  | 'default'
+  | 'daylight_editorial'
+  | 'warm_golden'
+  | 'crisp_commercial'
+  | 'evening_dramatic';
+
+export interface StudioDecorSwaps {
+  deskShape: DeskShapeSwapId;
+  chairStyle: ChairStyleSwapId;
+  deskFinish: DeskFinishId;
+  floorFinish: FloorFinishId;
+  wallTone: WallToneId;
+  lightingMood: LightingMoodId;
+}
+
+export interface StudioDecorState {
+  visibility: Record<DecorElementKey, boolean>;
+  addedItems: StudioDecorItem[];
+  swaps: StudioDecorSwaps;
+}
+
+// =============================================================================
+// Multi-Character Comparison Stage (Step 3)
+// =============================================================================
+
+export type CharacterCandidateId =
+  | 'baseline_rocketbox'
+  | 'enhanced_rocketbox'
+  | 'rpm_stylized_pro';
+
+export type ComparisonCameraFocus = 'all' | CharacterCandidateId;
+
+export interface CharacterCandidateReport {
+  id: CharacterCandidateId;
+  titleAr: string;
+  titleEn: string;
+  pipelineLabel: string;
+  licenseLabelAr: string;
+  licenseLabelEn: string;
+  commercialSafe: boolean;
+  fileSizeMb: number;
+  triangles: number;
+  meshCount: number;
+  boneCount: number;
+  morphCount: number;
+  highlightsAr: string[];
+  highlightsEn: string[];
+  tradeoffsAr: string;
+  tradeoffsEn: string;
+}
+

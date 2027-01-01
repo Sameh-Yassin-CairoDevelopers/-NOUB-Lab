@@ -9,9 +9,15 @@ import type {
   BroadcastSegment,
   CameraMotionId,
   CameraShotId,
+  CharacterCandidateId,
+  ComparisonCameraFocus,
+  DecorAddKind,
+  DecorElementKey,
+  DecorPlacementZone,
   DialogueBeat,
   ShowThemeId,
   StudioConceptPreviewId,
+  StudioDecorState,
   VisemeKeyframe,
 } from './types/studio';
 import { useLangPreference, useThemePreference } from './components/ThemeSystem';
@@ -19,6 +25,7 @@ import { BroadcastViewport, type BroadcastViewportHandle } from './components/Br
 import { StudioSideRails } from './components/StudioSideRails';
 import { BREAK_BUMPER_PRESETS, getShowTheme } from './studio/showCatalog';
 import { getAnchorPersona } from './studio/anchorCatalog';
+import { createDefaultDecorState } from './studio/decorCatalog';
 import { broadcastAudio } from './studio/audioEngine';
 import { buildVisemeTimeline, estimateSpeechDurationSec } from './studio/lipSyncEngine';
 
@@ -101,7 +108,24 @@ export function App() {
   const [activeDrawer, setActiveDrawer] = useState<ActiveDrawerId>(null);
   const [zenMode, setZenMode] = useState(false);
   const [studioPreview, setStudioPreview] = useState<StudioConceptPreviewId>('none');
+  const [decorState, setDecorState] = useState<StudioDecorState>(() => createDefaultDecorState());
   const [reelsSafeGuide, setReelsSafeGuide] = useState(false);
+
+  // Step 3: Side-by-Side 3-Candidate Character Comparison Stage state
+  const [comparisonMode, setComparisonMode] = useState(false);
+  const [comparisonFocus, setComparisonFocus] = useState<ComparisonCameraFocus>('all');
+  const [comparisonSpeaking, setComparisonSpeaking] = useState<'all' | CharacterCandidateId | null>(null);
+  const [comparisonProgress01, setComparisonProgress01] = useState(0);
+  const comparisonRafRef = useRef<number | null>(null);
+  const comparisonSpeechStopRef = useRef<(() => void) | null>(null);
+
+  const comparisonSampleLine = isAr
+    ? 'مرحباً بكم في مختبر نوب لاختبار جودة حركة الشفاه والعيون والإيماءات تحت إضاءة متكافئة.'
+    : 'Welcome to the NOUB Studio evaluation bay comparing lip-sync, eye gaze, and gesture fidelity.';
+  const comparisonTimeline = useMemo(
+    () => buildVisemeTimeline(comparisonSampleLine),
+    [comparisonSampleLine],
+  );
 
   const [activeBreak, setActiveBreak] = useState<{ type: BreakBumperType; progress01: number } | null>(null);
   const breakRafRef = useRef<number | null>(null);
@@ -525,6 +549,137 @@ export function App() {
     }
   }, [isAr, notify]);
 
+  const handleStopComparisonSpeech = useCallback(() => {
+    if (comparisonRafRef.current !== null) {
+      cancelAnimationFrame(comparisonRafRef.current);
+      comparisonRafRef.current = null;
+    }
+    comparisonSpeechStopRef.current?.();
+    comparisonSpeechStopRef.current = null;
+    setComparisonSpeaking(null);
+    setComparisonProgress01(0);
+  }, []);
+
+  const handleRunComparisonSpeech = useCallback(
+    (target: 'all' | CharacterCandidateId) => {
+      broadcastAudio.unlockSpeech();
+      handleStopComparisonSpeech();
+      setComparisonSpeaking(target);
+
+      const dur = estimateSpeechDurationSec(comparisonSampleLine, 1.0);
+      const startMs = performance.now();
+
+      const runLoop = (allowEnd: boolean) => {
+        const step = () => {
+          const el = (performance.now() - startMs) / 1000;
+          const p = Math.min(1, el / dur);
+          setComparisonProgress01(p);
+          if ((allowEnd && el >= dur) || el >= dur * 1.45 + 2) {
+            handleStopComparisonSpeech();
+            return;
+          }
+          comparisonRafRef.current = requestAnimationFrame(step);
+        };
+        comparisonRafRef.current = requestAnimationFrame(step);
+      };
+
+      if (!speechEnabled) {
+        runLoop(true);
+        return;
+      }
+
+      let started = false;
+      const handle = broadcastAudio.speakBrowser({
+        text: comparisonSampleLine,
+        lang: isAr ? 'ar' : 'en',
+        gender: 'female',
+        pitch: 1.04,
+        rate: 1.0,
+        onStart: () => {
+          if (started) return;
+          started = true;
+          runLoop(false);
+        },
+        onBoundaryProgress: (p) => {
+          if (!started) {
+            started = true;
+            runLoop(false);
+          }
+          setComparisonProgress01(p);
+        },
+        onEnd: () => {
+          handleStopComparisonSpeech();
+        },
+        onUnavailable: () => {
+          if (!started) {
+            started = true;
+            runLoop(true);
+          }
+        },
+      });
+      comparisonSpeechStopRef.current = handle.stop;
+    },
+    [comparisonSampleLine, handleStopComparisonSpeech, isAr, speechEnabled],
+  );
+
+  const handleToggleDecorElement = useCallback((key: DecorElementKey, visible: boolean) => {
+    setDecorState((prev) => ({
+      ...prev,
+      visibility: { ...prev.visibility, [key]: visible },
+    }));
+  }, []);
+
+  const handleShowAllDecorElements = useCallback(() => {
+    setDecorState((prev) => ({
+      ...prev,
+      visibility: createDefaultDecorState().visibility,
+    }));
+  }, []);
+
+  const handleAddDecorItem = useCallback(
+    (kind: DecorAddKind, zone: DecorPlacementZone, brandVariant?: '4b' | 'lambada' | 'noub') => {
+      setDecorState((prev) => ({
+        ...prev,
+        addedItems: [
+          ...prev.addedItems,
+          {
+            id: `dec-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+            kind,
+            zone,
+            brandVariant,
+          },
+        ],
+      }));
+    },
+    [],
+  );
+
+  const handleUpdateDecorItemZone = useCallback((id: string, zone: DecorPlacementZone) => {
+    setDecorState((prev) => ({
+      ...prev,
+      addedItems: prev.addedItems.map((it) => (it.id === id ? { ...it, zone } : it)),
+    }));
+  }, []);
+
+  const handleRemoveDecorItem = useCallback((id: string) => {
+    setDecorState((prev) => ({
+      ...prev,
+      addedItems: prev.addedItems.filter((it) => it.id !== id),
+    }));
+  }, []);
+
+  const handleUpdateDecorSwaps = useCallback((patch: Partial<StudioDecorState['swaps']>) => {
+    setDecorState((prev) => ({
+      ...prev,
+      swaps: { ...prev.swaps, ...patch },
+    }));
+  }, []);
+
+  const handleResetDecor = useCallback(() => {
+    setDecorState(createDefaultDecorState());
+    notify(isAr ? 'تمت استعادة ديكور الاستوديو الافتراضي' : 'Studio decor reset to default');
+  }, [isAr, notify]);
+
   const voiceAvailability = broadcastAudio.getAvailableVoiceCount(isAr ? 'ar' : 'en');
   const ttsModeLabel =
     voiceAvailability.total > 0
@@ -546,6 +701,12 @@ export function App() {
         lang={lang}
         show={show}
         studioPreview={studioPreview}
+        decorState={decorState}
+        comparisonMode={comparisonMode}
+        comparisonFocus={comparisonFocus}
+        comparisonActiveSpeaker={comparisonSpeaking}
+        comparisonProgress01={comparisonProgress01}
+        comparisonTimeline={comparisonTimeline}
         reelsSafeGuide={reelsSafeGuide}
         slotA={slotA}
         slotB={slotB}
@@ -593,6 +754,29 @@ export function App() {
                     : 'Previewing Concept C: Bright Brand & Demo Stage',
             );
           }}
+          decorState={decorState}
+          onToggleDecorElement={handleToggleDecorElement}
+          onShowAllDecorElements={handleShowAllDecorElements}
+          onAddDecorItem={handleAddDecorItem}
+          onUpdateDecorItemZone={handleUpdateDecorItemZone}
+          onRemoveDecorItem={handleRemoveDecorItem}
+          onUpdateDecorSwaps={handleUpdateDecorSwaps}
+          onResetDecor={handleResetDecor}
+          comparisonMode={comparisonMode}
+          comparisonFocus={comparisonFocus}
+          comparisonSpeaking={comparisonSpeaking}
+          onToggleComparisonMode={() => {
+            setIsPlaying(false);
+            handleStopComparisonSpeech();
+            setComparisonMode((prev) => {
+              const next = !prev;
+              if (next) setComparisonFocus('all');
+              return next;
+            });
+          }}
+          onChangeComparisonFocus={setComparisonFocus}
+          onRunComparisonSpeech={handleRunComparisonSpeech}
+          onStopComparisonSpeech={handleStopComparisonSpeech}
           reelsSafeGuide={reelsSafeGuide}
           onToggleReelsSafeGuide={() => setReelsSafeGuide((v) => !v)}
           slotA={slotA}
