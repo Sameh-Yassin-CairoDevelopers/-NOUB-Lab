@@ -35,7 +35,30 @@ import {
   VolumeX,
   Wand2,
   X,
+  Fingerprint,
+  AudioLines,
+  Megaphone,
+  Crosshair,
+  Copy,
 } from 'lucide-react';
+import { AudioStudioDrawer } from './AudioStudioDrawer';
+import { BrandKitsDrawer } from './BrandKitsDrawer';
+import { IdentityBehaviorDrawer } from './IdentityBehaviorDrawer';
+import {
+  CAMERA_CATEGORIES,
+  CAMERA_LIBRARY_SHOTS,
+  type CameraCategoryId,
+  type CameraDirectionMode,
+  type CameraLibraryShot,
+} from '../studio/cameraLibrary';
+import type { CharacterDnaProfile, PerformanceStateId } from '../studio/characterDna';
+import type { DuckingConfig } from '../studio/audioStudio';
+import type {
+  AdTemplateId,
+  AdvertiserBrandKit,
+  ScheduledAdAppearance,
+} from '../studio/advertiserBrandKits';
+import type { ProgramIdentityProfile } from '../studio/programIdentity';
 import type {
   ActiveDrawerId,
   ActiveStudioSetId,
@@ -162,7 +185,21 @@ export interface StudioSideRailsProps {
   onUpdateDecorItemZone: (id: string, zone: DecorPlacementZone) => void;
   onUpdateDecorItem: (
     id: string,
-    patch: Partial<Pick<StudioDecorItem, 'scale' | 'rotationOffsetDeg' | 'colorHex' | 'visible' | 'zone'>>,
+    patch: Partial<
+      Pick<
+        StudioDecorItem,
+        | 'scale'
+        | 'rotationOffsetDeg'
+        | 'colorHex'
+        | 'visible'
+        | 'zone'
+        | 'customPosition'
+        | 'elevation'
+        | 'facingMode'
+        | 'opacity'
+        | 'layerOrder'
+      >
+    >,
   ) => void;
   onRemoveDecorItem: (id: string) => void;
   onUpdateDecorSwaps: (patch: Partial<StudioDecorState['swaps']>) => void;
@@ -326,6 +363,31 @@ export interface StudioSideRailsProps {
     isActive: boolean;
   }) => Promise<{ error: string | null }>;
   onNotify: (msg: string) => void;
+  // Memo 1 & Memo 2: Identity DNA, Audio Studio, Brand Kits, 30-Shot Camera & Spatial Placement
+  programProfiles?: ProgramIdentityProfile[];
+  activeProgramProfileId?: string;
+  onApplyProgramProfile?: (profile: ProgramIdentityProfile, epTitle: string) => void;
+  onSaveCurrentAsProgramProfile?: (nameAr: string) => void;
+  characterDnaA?: CharacterDnaProfile;
+  onChangeCharacterDnaA?: (next: CharacterDnaProfile) => void;
+  directionMode?: CameraDirectionMode;
+  onChangeDirectionMode?: (mode: CameraDirectionMode) => void;
+  activePerfState?: PerformanceStateId;
+  onChangePerfState?: (state: PerformanceStateId) => void;
+  onAutoTagScript?: () => { taggedCount: number };
+  ducking?: DuckingConfig;
+  onChangeDucking?: (next: DuckingConfig) => void;
+  bgMusicAssetId?: string;
+  onSelectBgMusicAsset?: (assetId: string) => void;
+  brandKits?: AdvertiserBrandKit[];
+  onChangeBrandKits?: (next: AdvertiserBrandKit[]) => void;
+  onPreviewBrandAd?: (kit: AdvertiserBrandKit, templateId: AdTemplateId) => void;
+  onScheduleBrandAds?: (ads: ScheduledAdAppearance[]) => void;
+  episodeDurationSec?: number;
+  onSelectCameraLibraryShot?: (shot: CameraLibraryShot) => void;
+  spatialPlaceMode?: boolean;
+  spatialPlaceTargetId?: string | null;
+  onToggleSpatialPlace?: (itemId: string | null) => void;
 }
 
 function formatTimer(sec: number): string {
@@ -539,8 +601,11 @@ export const StudioSideRails: React.FC<StudioSideRailsProps> = (props) => {
   const hostAPersona = getAnchorPersona(slotA.personaId);
   const hostBPersona = getAnchorPersona(slotB.personaId);
 
+  const [camLibCat, setCamLibCat] = useState<CameraCategoryId | 'all'>('all');
   const drawerSide: 'left' | 'right' =
     activeDrawer === 'director' ||
+    activeDrawer === 'audio' ||
+    activeDrawer === 'ads' ||
     activeDrawer === 'sponsor' ||
     activeDrawer === 'credits' ||
     activeDrawer === 'admin'
@@ -615,6 +680,14 @@ export const StudioSideRails: React.FC<StudioSideRailsProps> = (props) => {
         <RailButton
           side="right"
           accentHex={show.accentHex}
+          active={activeDrawer === 'identity'}
+          label={isAr ? 'هوية البرنامج و DNA' : 'Program DNA'}
+          icon={<Fingerprint className="w-5 h-5" />}
+          onClick={() => onToggleDrawer('identity')}
+        />
+        <RailButton
+          side="right"
+          accentHex={show.accentHex}
           active={activeDrawer === 'docs'}
           label={isAr ? 'الدليل والمساعدة' : 'Docs & Help'}
           icon={<BookOpen className="w-4 h-4" />}
@@ -642,6 +715,22 @@ export const StudioSideRails: React.FC<StudioSideRailsProps> = (props) => {
           label={isAr ? 'الكاميرا والإخراج' : 'Camera & Directing'}
           icon={<Camera className="w-5 h-5" />}
           onClick={() => onToggleDrawer('director')}
+        />
+        <RailButton
+          side="left"
+          accentHex={show.accentHex}
+          active={activeDrawer === 'audio'}
+          label={isAr ? 'استوديو الصوت والموسيقى' : 'Audio Studio'}
+          icon={<AudioLines className="w-5 h-5" />}
+          onClick={() => onToggleDrawer('audio')}
+        />
+        <RailButton
+          side="left"
+          accentHex={show.accentHex}
+          active={activeDrawer === 'ads'}
+          label={isAr ? 'ملفات المعلنين والإعلانات' : 'Brand Kits & Ads'}
+          icon={<Megaphone className="w-5 h-5" />}
+          onClick={() => onToggleDrawer('ads')}
         />
         <RailButton
           side="left"
@@ -733,10 +822,13 @@ export const StudioSideRails: React.FC<StudioSideRailsProps> = (props) => {
               <h2 className="text-sm font-extrabold text-white truncate">
                 {activeDrawer === 'projects' && (isAr ? 'المشاريع والبرامج والحلقات' : 'Projects, Programs & Episodes')}
                 {activeDrawer === 'production' && (isAr ? 'محرك الإنتاج والإخراج' : 'Production & Direction Engine')}
+                {activeDrawer === 'identity' && (isAr ? 'هوية البرنامج و DNA الشخصية' : 'Program Identity & Character DNA')}
                 {activeDrawer === 'script' && (isAr ? 'مانشيتات والحوار' : 'Storyboard & Script')}
                 {activeDrawer === 'studio' && (isAr ? 'الاستوديوهات والديكور' : 'Studios & Decor')}
                 {activeDrawer === 'anchors' && (isAr ? 'المذيعون' : 'Anchors')}
                 {activeDrawer === 'director' && (isAr ? 'الكاميرا والصوت والإخراج' : 'Camera, Audio & Directing')}
+                {activeDrawer === 'audio' && (isAr ? 'استوديو الصوت والموسيقى' : 'Audio Studio')}
+                {activeDrawer === 'ads' && (isAr ? 'ملفات المعلنين (Brand Kits)' : 'Advertiser Brand Kits')}
                 {activeDrawer === 'sponsor' && (isAr ? 'الشاشة والشعارات' : 'Overlays & Brand Samples')}
                 {activeDrawer === 'credits' && (isAr ? 'رصيد النقاط والاستهلاك' : 'Credits & Usage Policy')}
                 {activeDrawer === 'admin' && (isAr ? 'إدارة المنصة والصلاحيات' : 'Platform Admin & RBAC')}
@@ -1750,6 +1842,100 @@ export const StudioSideRails: React.FC<StudioSideRailsProps> = (props) => {
                                   </label>
                                 </div>
 
+                                {/* Free Spatial Editing: Click-to-Place, Facing, Elevation Y, Opacity, Duplicate */}
+                                <div className="grid grid-cols-2 gap-1.5 pt-1 text-[9px] text-slate-300">
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      props.onToggleSpatialPlace?.(
+                                        props.spatialPlaceTargetId === it.id && props.spatialPlaceMode
+                                          ? null
+                                          : it.id,
+                                      )
+                                    }
+                                    className={`flex items-center justify-center gap-1 rounded px-2 py-1 font-bold border ${
+                                      props.spatialPlaceTargetId === it.id && props.spatialPlaceMode
+                                        ? 'border-amber-400 bg-amber-500 text-slate-950'
+                                        : 'border-slate-700 bg-slate-900 text-amber-300 hover:bg-slate-800'
+                                    }`}
+                                  >
+                                    <Crosshair className="w-3 h-3" />
+                                    {isAr ? 'انقر في الأرض للنقل' : 'Click Floor to Move'}
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      if (it.customPosition) {
+                                        onUpdateDecorItem(it.id, {
+                                          customPosition: undefined,
+                                          elevation: 0,
+                                          facingMode: undefined,
+                                        });
+                                      } else {
+                                        onAddDecorItem(it.kind, it.zone, it.brandVariant);
+                                      }
+                                    }}
+                                    className="flex items-center justify-center gap-1 rounded px-2 py-1 font-bold border border-slate-700 bg-slate-900 text-slate-200 hover:bg-slate-800"
+                                  >
+                                    <Copy className="w-3 h-3" />
+                                    {it.customPosition ? (isAr ? 'إعادة للموضع' : 'Reset Pos') : isAr ? 'نسخ العنصر' : 'Duplicate'}
+                                  </button>
+                                </div>
+
+                                <div className="grid grid-cols-3 gap-1.5 text-[9px] text-slate-300 pt-0.5">
+                                  <label className="space-y-0.5">
+                                    <span>{isAr ? 'التوجيه' : 'Facing'}</span>
+                                    <select
+                                      value={it.facingMode ?? 'toward_host'}
+                                      onChange={(e) =>
+                                        onUpdateDecorItem(it.id, {
+                                          facingMode: e.target.value as 'toward_host' | 'toward_camera' | 'side' | 'custom',
+                                        })
+                                      }
+                                      className="w-full rounded bg-slate-950 border border-slate-700 px-1 py-0.5 text-[9px] text-white"
+                                    >
+                                      <option value="toward_host">{isAr ? 'للمذيع' : 'Host'}</option>
+                                      <option value="toward_camera">{isAr ? 'للكاميرا' : 'Camera'}</option>
+                                      <option value="side">{isAr ? 'جانبي' : 'Side'}</option>
+                                      <option value="custom">{isAr ? 'يدوي' : 'Custom'}</option>
+                                    </select>
+                                  </label>
+                                  <label className="space-y-0.5">
+                                    <div className="flex justify-between">
+                                      <span>{isAr ? 'الارتفاع Y' : 'Elev'}</span>
+                                      <span>{(it.elevation ?? 0).toFixed(1)}m</span>
+                                    </div>
+                                    <input
+                                      type="range"
+                                      min={0}
+                                      max={1.8}
+                                      step={0.1}
+                                      value={it.elevation ?? 0}
+                                      onChange={(e) =>
+                                        onUpdateDecorItem(it.id, { elevation: Number(e.target.value) })
+                                      }
+                                      className="neuro-slider"
+                                    />
+                                  </label>
+                                  <label className="space-y-0.5">
+                                    <div className="flex justify-between">
+                                      <span>{isAr ? 'الشفافية' : 'Alpha'}</span>
+                                      <span>{Math.round((it.opacity ?? 1) * 100)}%</span>
+                                    </div>
+                                    <input
+                                      type="range"
+                                      min={0.25}
+                                      max={1}
+                                      step={0.05}
+                                      value={it.opacity ?? 1}
+                                      onChange={(e) =>
+                                        onUpdateDecorItem(it.id, { opacity: Number(e.target.value) })
+                                      }
+                                      className="neuro-slider"
+                                    />
+                                  </label>
+                                </div>
+
                                 {compDef && compDef.availableColors.length > 0 && (
                                   <div className="flex items-center gap-1.5 pt-0.5">
                                     <span className="text-[9px] text-slate-400">{isAr ? 'اللون:' : 'Color:'}</span>
@@ -2231,6 +2417,51 @@ export const StudioSideRails: React.FC<StudioSideRailsProps> = (props) => {
                         </button>
                       );
                     })}
+                  </div>
+                </div>
+
+                {/* Expanded 30-Shot Broadcast Camera Library */}
+                <div className="p-2.5 rounded-xl bg-slate-900/80 border border-slate-800 space-y-2">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[11px] font-extrabold text-amber-300">
+                      {isAr ? `مكتبة الكاميرات الموسعة (${CAMERA_LIBRARY_SHOTS.length} لقطة)` : `Camera Library (${CAMERA_LIBRARY_SHOTS.length})`}
+                    </span>
+                  </div>
+                  <div className="flex flex-wrap gap-1">
+                    <button
+                      type="button"
+                      onClick={() => setCamLibCat('all')}
+                      className={`px-2 py-0.5 rounded text-[9px] font-bold ${
+                        camLibCat === 'all' ? 'bg-amber-500 text-slate-950' : 'bg-slate-800 text-slate-300'
+                      }`}
+                    >
+                      {isAr ? 'الكل' : 'All'}
+                    </button>
+                    {CAMERA_CATEGORIES.map((cat) => (
+                      <button
+                        key={cat.id}
+                        type="button"
+                        onClick={() => setCamLibCat(cat.id)}
+                        className={`px-2 py-0.5 rounded text-[9px] font-bold ${
+                          camLibCat === cat.id ? 'bg-amber-500 text-slate-950' : 'bg-slate-800 text-slate-300'
+                        }`}
+                      >
+                        {isAr ? cat.labelAr : cat.labelEn}
+                      </button>
+                    ))}
+                  </div>
+                  <div className="grid grid-cols-2 gap-1 max-h-52 overflow-y-auto pe-1">
+                    {CAMERA_LIBRARY_SHOTS.filter((s) => camLibCat === 'all' || s.category === camLibCat).map((shot) => (
+                      <button
+                        key={shot.id}
+                        type="button"
+                        onClick={() => props.onSelectCameraLibraryShot?.(shot)}
+                        className="px-2 py-1.5 rounded-lg text-[10px] font-semibold bg-slate-950 border border-slate-800 text-slate-200 hover:border-amber-400 hover:text-amber-200 text-start"
+                      >
+                        <div>{isAr ? shot.labelAr : shot.labelEn}</div>
+                        <div className="text-[9px] text-slate-500">{shot.defaultDurationSec}s • FOV {shot.fov}</div>
+                      </button>
+                    ))}
                   </div>
                 </div>
 
@@ -2790,6 +3021,64 @@ export const StudioSideRails: React.FC<StudioSideRailsProps> = (props) => {
                 onStop={onStop}
               />
             )}
+
+            {/* ================= TAB: PROGRAM IDENTITY & CHARACTER DNA ================= */}
+            {activeDrawer === 'identity' &&
+              props.programProfiles &&
+              props.characterDnaA &&
+              props.onChangeCharacterDnaA &&
+              props.onApplyProgramProfile &&
+              props.onSaveCurrentAsProgramProfile &&
+              props.directionMode &&
+              props.onChangeDirectionMode &&
+              props.activePerfState &&
+              props.onChangePerfState && (
+                <IdentityBehaviorDrawer
+                  lang={lang}
+                  profiles={props.programProfiles}
+                  activeProfileId={props.activeProgramProfileId ?? ''}
+                  onApplyProfileToNewEpisode={props.onApplyProgramProfile}
+                  onSaveCurrentAsProfile={props.onSaveCurrentAsProgramProfile}
+                  dnaA={props.characterDnaA}
+                  onChangeDnaA={props.onChangeCharacterDnaA}
+                  directionMode={props.directionMode}
+                  onChangeDirectionMode={props.onChangeDirectionMode}
+                  activePerfState={props.activePerfState}
+                  onChangePerfState={props.onChangePerfState}
+                  onAutoTagScript={props.onAutoTagScript}
+                />
+              )}
+
+            {/* ================= TAB: LOCAL AUDIO STUDIO ================= */}
+            {activeDrawer === 'audio' &&
+              props.ducking &&
+              props.onChangeDucking &&
+              props.bgMusicAssetId &&
+              props.onSelectBgMusicAsset && (
+                <AudioStudioDrawer
+                  lang={lang}
+                  ducking={props.ducking}
+                  onChangeDucking={props.onChangeDucking}
+                  bgMusicAssetId={props.bgMusicAssetId}
+                  onSelectBgMusicAsset={props.onSelectBgMusicAsset}
+                />
+              )}
+
+            {/* ================= TAB: ADVERTISER BRAND KITS ================= */}
+            {activeDrawer === 'ads' &&
+              props.brandKits &&
+              props.onChangeBrandKits &&
+              props.onPreviewBrandAd &&
+              props.onScheduleBrandAds && (
+                <BrandKitsDrawer
+                  lang={lang}
+                  kits={props.brandKits}
+                  onChangeKits={props.onChangeBrandKits}
+                  onPreviewAd={props.onPreviewBrandAd}
+                  onScheduleAds={props.onScheduleBrandAds}
+                  episodeDurationSec={props.episodeDurationSec ?? 210}
+                />
+              )}
 
             {/* ================= TAB: CREDITS & USAGE ================= */}
             {activeDrawer === 'credits' && (

@@ -265,9 +265,18 @@ export function createNeutralExpression(smileBaseline = 0.46): FacialExpressionS
   };
 }
 
+export interface FacialDnaOptions {
+  blinkRatePerMin?: number;
+  facialExpressiveness?: number;
+  browLiftDelta?: number;
+  smileDelta?: number;
+  audioAmpBoost?: number; // 0..1 optional real-audio amplitude multiplier
+}
+
 /**
  * Evaluates a smooth, permanently smiling facial muscle state at normalized progress `progress01`
  * within the current speech timeline, writing directly into `out` to avoid GC churn.
+ * Strictly guarantees jawOpen === 0 and mouth visemes closed whenever not actively speaking.
  */
 export function sampleFacialExpressionInto(
   out: FacialExpressionState,
@@ -277,23 +286,30 @@ export function sampleFacialExpressionInto(
   smileBaseline: number,
   elapsedSec: number,
   phaseOffset: number,
+  dnaOptions?: FacialDnaOptions,
 ): void {
   // Zero visemes first
   for (let i = 0; i < ALL_VISEMES.length; i++) {
     out.visemes[ALL_VISEMES[i]] = 0;
   }
 
-  // Natural deterministic blink cycle (~every 3.4 - 4.8s, 170ms duration)
-  const blinkPeriod = 3.9 + (phaseOffset % 0.9);
-  const bPhase = (elapsedSec + phaseOffset * 2.13) % blinkPeriod;
-  const blink =
-    bPhase < 0.16 ? Math.sin((bPhase / 0.16) * Math.PI) : 0;
+  // Variable natural blink driven by Character DNA blinkRatePerMin (~10-24 blinks/min)
+  const bpm = Math.max(8, Math.min(28, dnaOptions?.blinkRatePerMin ?? 15));
+  const avgPeriod = 60 / bpm;
+  const cycleIdx = Math.floor((elapsedSec + phaseOffset * 2.13) / avgPeriod);
+  const jitter = Math.sin(cycleIdx * 12.9898 + phaseOffset) * 0.22;
+  const localBlinkPeriod = Math.max(1.8, avgPeriod * (1 + jitter));
+  const bPhase = (elapsedSec + phaseOffset * 2.13) % localBlinkPeriod;
+  const blink = bPhase < 0.165 ? Math.sin((bPhase / 0.165) * Math.PI) : 0;
   out.blink = blink;
 
-  const baseSmile = Math.max(0.32, Math.min(0.92, smileBaseline + 0.14));
-  // Subtle micro-breath smile warmth even when listening
-  const warmPulse = Math.sin(elapsedSec * 1.15 + phaseOffset) * 0.04;
+  const exprGain = Math.max(0.25, Math.min(1.6, dnaOptions?.facialExpressiveness ?? 1.0));
+  const smileDelta = dnaOptions?.smileDelta ?? 0;
+  const browDelta = dnaOptions?.browLiftDelta ?? 0;
+  const baseSmile = Math.max(0.18, Math.min(0.95, smileBaseline + 0.14 + smileDelta * exprGain));
+  const warmPulse = Math.sin(elapsedSec * 1.15 + phaseOffset) * 0.036;
 
+  // STRICT silence mouth-closed safety guard
   if (!isSpeaking || !timeline || timeline.length < 2 || progress01 <= 0.005 || progress01 >= 0.995) {
     out.visemes.AA_VI_00_Sil = 1;
     out.jawOpen = 0;
@@ -302,9 +318,9 @@ export function sampleFacialExpressionInto(
     out.stretch = 0;
     out.smileLeft = Math.min(0.96, baseSmile + warmPulse);
     out.smileRight = Math.min(0.96, baseSmile * 0.98 + warmPulse);
-    out.cheekSquint = Math.min(0.72, baseSmile * 0.52 + Math.max(0, warmPulse));
-    out.browInnerUp = 0.08 + Math.sin(elapsedSec * 0.7 + phaseOffset) * 0.04;
-    out.browOuterUp = 0.11 + Math.sin(elapsedSec * 0.55 + phaseOffset + 1.1) * 0.05;
+    out.cheekSquint = Math.min(0.72, baseSmile * 0.5 + Math.max(0, warmPulse));
+    out.browInnerUp = Math.max(0, Math.min(0.65, 0.08 + browDelta * 0.35 + Math.sin(elapsedSec * 0.7 + phaseOffset) * 0.035));
+    out.browOuterUp = Math.max(0, Math.min(0.65, 0.11 + browDelta * 0.4 + Math.sin(elapsedSec * 0.55 + phaseOffset + 1.1) * 0.04));
     out.dimple = baseSmile * 0.44;
     return;
   }
@@ -318,7 +334,6 @@ export function sampleFacialExpressionInto(
   const b = timeline[idx + 1];
   const span = Math.max(0.0001, b.time - a.time);
   const localT = Math.max(0, Math.min(1, (p - a.time) / span));
-  // Smoothstep blend for organic lip co-articulation
   const smooth = localT * localT * (3 - 2 * localT);
 
   const wA = (1 - smooth) * 0.92;
@@ -327,21 +342,27 @@ export function sampleFacialExpressionInto(
   out.visemes[a.viseme] = (out.visemes[a.viseme] ?? 0) + wA;
   out.visemes[b.viseme] = (out.visemes[b.viseme] ?? 0) + wB;
 
-  const speechMod = 0.88 + Math.sin(elapsedSec * 9.5 + phaseOffset) * 0.12;
+  const ampFactor = dnaOptions?.audioAmpBoost !== undefined ? 0.65 + dnaOptions.audioAmpBoost * 0.55 : 1.0;
+  const speechMod = (0.88 + Math.sin(elapsedSec * 9.5 + phaseOffset) * 0.12) * ampFactor;
   const jaw = (a.jawOpen * (1 - smooth) + b.jawOpen * smooth) * speechMod;
-  out.jawOpen = Math.max(0, Math.min(0.68, jaw));
+  out.jawOpen = Math.max(0, Math.min(0.7, jaw));
   out.pucker = (a.pucker * (1 - smooth) + b.pucker * smooth) * 0.85;
   out.funnel = (a.funnel * (1 - smooth) + b.funnel * smooth) * 0.85;
   out.stretch = (a.stretch * (1 - smooth) + b.stretch * smooth) * 0.78;
 
-  // CRITICAL: Preserve permanent warm broadcast smile while speaking, easing just slightly during big rounded vowels
-  const vowelOpenDamp = 1 - Math.min(0.24, out.jawOpen * 0.30 + out.pucker * 0.22);
-  out.smileLeft = Math.max(0.32, baseSmile * vowelOpenDamp + warmPulse * 0.8);
-  out.smileRight = Math.max(0.31, baseSmile * 0.98 * vowelOpenDamp + warmPulse * 0.8);
-  out.cheekSquint = Math.max(0.24, baseSmile * 0.5 + jaw * 0.16);
-  out.dimple = Math.max(0.2, baseSmile * 0.4);
+  const vowelOpenDamp = 1 - Math.min(0.24, out.jawOpen * 0.3 + out.pucker * 0.22);
+  out.smileLeft = Math.max(0.22, baseSmile * vowelOpenDamp + warmPulse * 0.8);
+  out.smileRight = Math.max(0.21, baseSmile * 0.98 * vowelOpenDamp + warmPulse * 0.8);
+  out.cheekSquint = Math.max(0.18, baseSmile * 0.5 + jaw * 0.16);
+  out.dimple = Math.max(0.15, baseSmile * 0.4);
 
   const browTarget = a.browAccent * (1 - smooth) + b.browAccent * smooth;
-  out.browInnerUp = 0.09 + browTarget * 0.75 + Math.sin(elapsedSec * 2.1 + phaseOffset) * 0.05;
-  out.browOuterUp = 0.12 + browTarget * 0.95 + Math.cos(elapsedSec * 1.7 + phaseOffset) * 0.05;
+  out.browInnerUp = Math.max(
+    0,
+    Math.min(0.75, 0.08 + (browTarget * 0.72 + browDelta) * exprGain + Math.sin(elapsedSec * 2.1 + phaseOffset) * 0.045),
+  );
+  out.browOuterUp = Math.max(
+    0,
+    Math.min(0.78, 0.1 + (browTarget * 0.92 + browDelta * 1.1) * exprGain + Math.cos(elapsedSec * 1.7 + phaseOffset) * 0.045),
+  );
 }

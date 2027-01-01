@@ -10,9 +10,15 @@ import {
 } from './lipSyncEngine';
 import {
   gestureEnvelope,
-  pickRandomGesture,
   type ActiveGestureInstance,
 } from './anchorGestures';
+import {
+  BehaviorStateMachine,
+  createDefaultCharacterDna,
+  getPerformanceStateMeta,
+  type CharacterDnaProfile,
+  type PerformanceStateId,
+} from './characterDna';
 import { createCueCardBackTexture } from './studioBackdrops';
 
 const gltfCache = new Map<string, Promise<GLTF>>();
@@ -74,6 +80,9 @@ export interface StudioAnchorController {
   setSmileLevel: (level: number) => void;
   setSeatMode: (layout: StudioLayoutId) => void;
   setSponsorLogoImage: (img: HTMLImageElement | null) => void;
+  setCharacterDna: (dna: CharacterDnaProfile) => void;
+  setPerformanceState: (state: PerformanceStateId) => void;
+  getActiveGestureId: () => string;
   update: (
     dt: number,
     elapsedSec: number,
@@ -83,6 +92,9 @@ export interface StudioAnchorController {
       timeline: VisemeKeyframe[] | null;
       progress01: number;
       lookAtPartnerYaw: number;
+      presenterDrivenMotion?: boolean;
+      performanceState?: PerformanceStateId;
+      audioAmpBoost?: number;
     },
   ) => void;
   dispose: () => void;
@@ -237,9 +249,18 @@ export async function createStudioAnchor(
   const _cardRight = new THREE.Vector3();
   const _basisMat = new THREE.Matrix4();
 
-  // Randomized gesture engine state (60 curated gestures)
-  let activeGesture: ActiveGestureInstance = pickRandomGesture(false);
+  // Randomized Human Behavior Engine driven by Character DNA (weighted + cooldown + caps + prop safety)
+  let currentDna: CharacterDnaProfile = createDefaultCharacterDna(persona.id, persona.index);
+  let currentPerfState: PerformanceStateId = 'explain';
+  const behaviorEngine = new BehaviorStateMachine(currentDna, persona.index * 137 + 17);
+  let activeGesture: ActiveGestureInstance = behaviorEngine.pickNext({
+    elapsedSec: 0,
+    isSpeaking: false,
+    moodMode: 'listening',
+    performanceState: currentPerfState,
+  });
   let lastIsSpeaking = false;
+  const smoothShift = { x: 0, z: 0, yaw: 0 };
   const smoothArm = {
     luZ: -0.60,
     luX: -0.34,
@@ -390,20 +411,62 @@ export async function createStudioAnchor(
       currentCueTex.dispose();
       currentCueTex = nextTex;
     },
+    setCharacterDna(dna) {
+      currentDna = { ...dna, categoryWeights: { ...dna.categoryWeights } };
+      behaviorEngine.setDna(currentDna);
+    },
+    setPerformanceState(state) {
+      currentPerfState = state;
+    },
+    getActiveGestureId() {
+      return activeGesture.def.id;
+    },
     update(dt, elapsedSec, opts) {
       const phaseOffset = persona.index * 1.13;
       const isLounge = currentLayout === 'talk_lounge';
+      const perfState = opts.performanceState ?? currentPerfState;
+      const perfMeta = getPerformanceStateMeta(perfState);
 
-      // Only gesture naturally while actively speaking; when silent or co-host speaks, stay poised & still!
+      // Drive anti-repetition gesture machine linked to DNA & active performance state
       if (opts.isSpeaking !== lastIsSpeaking) {
         lastIsSpeaking = opts.isSpeaking;
-        activeGesture = pickRandomGesture(opts.isSpeaking, activeGesture.def.id);
+        activeGesture = behaviorEngine.pickNext({
+          elapsedSec,
+          isSpeaking: opts.isSpeaking,
+          moodMode: opts.isSpeaking
+            ? perfState === 'emphasis' || perfState === 'surprise'
+              ? 'energetic'
+              : 'speaking'
+            : perfState === 'citation'
+              ? 'thinking'
+              : 'listening',
+          performanceState: perfState,
+        });
       } else if (opts.isSpeaking) {
         activeGesture.elapsedSec += dt;
         if (activeGesture.elapsedSec >= activeGesture.durationSec) {
-          activeGesture = pickRandomGesture(true, activeGesture.def.id);
+          activeGesture = behaviorEngine.pickNext({
+            elapsedSec,
+            isSpeaking: true,
+            moodMode: perfState === 'emphasis' || perfState === 'surprise' ? 'energetic' : 'speaking',
+            performanceState: perfState,
+          });
         }
       }
+
+      // Smooth subtle presenter-driven shift for Fixed Camera – Moving Presenter mode
+      const shiftTargetX = opts.presenterDrivenMotion && opts.isSpeaking ? perfMeta.presenterShiftX : 0;
+      const shiftTargetZ = opts.presenterDrivenMotion && opts.isSpeaking ? perfMeta.presenterShiftZ : 0;
+      const shiftTargetYaw = opts.presenterDrivenMotion && opts.isSpeaking ? perfMeta.presenterYawRad : 0;
+      const shiftLerp = Math.min(1, dt * 1.8);
+      smoothShift.x += (shiftTargetX - smoothShift.x) * shiftLerp;
+      smoothShift.z += (shiftTargetZ - smoothShift.z) * shiftLerp;
+      smoothShift.yaw += (shiftTargetYaw - smoothShift.yaw) * shiftLerp;
+      const seatBaseY = isLounge
+        ? persona.gender === 'female' ? -0.36 : -0.38
+        : persona.gender === 'female' ? -0.285 : -0.305;
+      model.position.set(smoothShift.x, seatBaseY, smoothShift.z);
+      model.rotation.y = smoothShift.yaw;
 
       const gDef = activeGesture.def;
       const gProgress = opts.isSpeaking
@@ -463,15 +526,19 @@ export async function createStudioAnchor(
 
       let headYaw = smoothArm.headYaw;
       let headPitch = smoothArm.headPitch;
-      let headRoll = persona.seatTiltOffset + smoothArm.headRoll;
+      let headRoll = persona.seatTiltOffset + smoothArm.headRoll + perfMeta.headTiltBias * (opts.isSpeaking ? 0.85 : 0.25);
+      const headScale = currentDna.headMotionRate;
 
       if (opts.isSpeaking) {
-        headYaw += Math.sin(elapsedSec * 1.35 + phaseOffset) * 0.028;
-        headPitch += Math.sin(elapsedSec * 2.2 + phaseOffset) * 0.014;
-        headRoll += Math.cos(elapsedSec * 1.15 + phaseOffset) * 0.012;
+        headYaw += Math.sin(elapsedSec * 1.35 + phaseOffset) * 0.028 * headScale;
+        headPitch += Math.sin(elapsedSec * 2.2 + phaseOffset) * 0.014 * headScale;
+        headRoll += Math.cos(elapsedSec * 1.15 + phaseOffset) * 0.012 * headScale;
       } else if (opts.partnerSpeaking) {
-        // Respectful attentive gaze toward partner — calm and still
+        // Respectful attentive gaze toward partner + subtle organic involuntary micro-motion
         headYaw += opts.lookAtPartnerYaw * 0.16;
+        headPitch += Math.sin(elapsedSec * 0.72 + phaseOffset) * 0.008 * currentDna.involuntaryMotionRate;
+      } else {
+        headYaw += Math.sin(elapsedSec * 0.45 + phaseOffset) * 0.012 * currentDna.involuntaryMotionRate;
       }
 
       applySeatedPose(
@@ -564,6 +631,13 @@ export async function createStudioAnchor(
         smileLevel,
         elapsedSec,
         phaseOffset,
+        {
+          blinkRatePerMin: currentDna.blinkRatePerMin,
+          facialExpressiveness: currentDna.facialExpressiveness,
+          browLiftDelta: perfMeta.browLiftDelta,
+          smileDelta: perfMeta.smileDelta,
+          audioAmpBoost: opts.audioAmpBoost,
+        },
       );
 
       const faceBlend = Math.min(1, dt * 16);

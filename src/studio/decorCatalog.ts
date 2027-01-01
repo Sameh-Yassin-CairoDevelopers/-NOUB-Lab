@@ -308,6 +308,42 @@ export function resolveDecorPlacement(
   const itemMeta = getDecorAddMeta(item.kind);
   const seats = getStudioAnchorPlacements(setId);
 
+  // If user manually placed the item via Spatial Click-to-Place or sliders, honor exact coordinates within studio bounds
+  const isExtended =
+    setId === 'extended_stage' || item.zone === 'extended_left' || item.zone === 'extended_right';
+  const maxX = isExtended ? 4.4 : 3.4;
+  const maxZBack = isExtended ? -3.2 : -2.45;
+  const userRotRad = ((item.rotationOffsetDeg ?? 0) * Math.PI) / 180;
+  const elevation = Math.max(0, Math.min(2.2, item.elevation ?? 0));
+
+  const computeFacingRot = (px: number, pz: number): number => {
+    switch (item.facingMode) {
+      case 'toward_camera':
+        return 0;
+      case 'side':
+        return px < 0 ? Math.PI * 0.42 : -Math.PI * 0.42;
+      case 'toward_host':
+        return Math.atan2(-px, -0.15 - pz);
+      case 'custom':
+        return 0;
+      default:
+        return zoneMeta.lookTowardCenter ? Math.atan2(-px, 0.4 - pz) * 0.55 : 0;
+    }
+  };
+
+  if (item.customPosition) {
+    const cx = Math.max(-maxX, Math.min(maxX, item.customPosition[0]));
+    const cy = Math.max(0, Math.min(2.2, item.customPosition[1] + elevation));
+    const cz = Math.max(maxZBack, Math.min(2.0, item.customPosition[2]));
+    return {
+      x: Number(cx.toFixed(3)),
+      y: Number(cy.toFixed(3)),
+      z: Number(cz.toFixed(3)),
+      rotY: Number((computeFacingRot(cx, cz) + userRotRad).toFixed(3)),
+      adjustedForCollision: false,
+    };
+  }
+
   let x = zoneMeta.baseX;
   let z = zoneMeta.baseZ;
 
@@ -343,22 +379,14 @@ export function resolveDecorPlacement(
     }
   }
 
-  // Keep inside walkable broadcast plinth (wider bounds for Extended Studio mode!)
-  const isExtended =
-    setId === 'extended_stage' || item.zone === 'extended_left' || item.zone === 'extended_right';
-  const maxX = isExtended ? 4.4 : 3.1;
-  const maxZBack = isExtended ? -3.1 : -2.3;
   x = Math.max(-maxX, Math.min(maxX, x));
   z = Math.max(maxZBack, Math.min(1.85, z));
 
-  const baseRotY = zoneMeta.lookTowardCenter ? Math.atan2(-x, 0.4 - z) * 0.55 : 0;
-  const userRotRad = ((item.rotationOffsetDeg ?? 0) * Math.PI) / 180;
-
   return {
     x: Number(x.toFixed(3)),
-    y: 0,
+    y: Number(elevation.toFixed(3)),
     z: Number(z.toFixed(3)),
-    rotY: Number((baseRotY + userRotRad).toFixed(3)),
+    rotY: Number((computeFacingRot(x, z) + userRotRad).toFixed(3)),
     adjustedForCollision,
   };
 }

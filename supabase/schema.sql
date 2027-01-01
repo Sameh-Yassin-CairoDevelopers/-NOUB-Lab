@@ -1480,3 +1480,186 @@ on conflict (id) do update
       available_colors = excluded.available_colors,
       allowed_zones = excluded.allowed_zones,
       recommended_sets = excluded.recommended_sets;
+
+-- =============================================================================
+-- 14. Phase 5: Program Identity DNA, Character DNA, Advertiser Brand Kits,
+--     Audio Assets Library & Episode Templates (Idempotent — Review Only)
+-- =============================================================================
+
+create table if not exists public.character_dna_profiles (
+  id uuid primary key default gen_random_uuid(),
+  owner_id uuid not null references auth.users (id) on delete cascade,
+  anchor_id text not null,
+  label_ar text not null,
+  label_en text not null default '',
+  activity_level numeric(4, 2) not null default 0.90 check (activity_level between 0.20 and 1.60),
+  blink_rate_per_min integer not null default 15 check (blink_rate_per_min between 8 and 30),
+  head_motion_rate numeric(4, 2) not null default 0.95,
+  gesture_density numeric(4, 2) not null default 0.95,
+  facial_expressiveness numeric(4, 2) not null default 1.00,
+  involuntary_motion_rate numeric(4, 2) not null default 0.60,
+  calm_to_energy numeric(4, 2) not null default 0.50 check (calm_to_energy between 0.0 and 1.0),
+  gesture_cooldown_sec integer not null default 26 check (gesture_cooldown_sec between 8 and 90),
+  max_per_episode_cap integer not null default 12 check (max_per_episode_cap between 2 and 40),
+  category_weights jsonb not null default '{}'::jsonb,
+  created_at timestamptz not null default timezone('utc', now()),
+  updated_at timestamptz not null default timezone('utc', now())
+);
+
+create index if not exists idx_character_dna_owner on public.character_dna_profiles (owner_id, anchor_id);
+
+drop trigger if exists trg_character_dna_updated_at on public.character_dna_profiles;
+create trigger trg_character_dna_updated_at
+  before update on public.character_dna_profiles
+  for each row execute function public.set_updated_at();
+
+alter table public.character_dna_profiles enable row level security;
+drop policy if exists "character_dna_owner_all" on public.character_dna_profiles;
+create policy "character_dna_owner_all"
+  on public.character_dna_profiles for all
+  using (auth.uid() = owner_id)
+  with check (auth.uid() = owner_id);
+
+create table if not exists public.program_identity_profiles (
+  id uuid primary key default gen_random_uuid(),
+  owner_id uuid not null references auth.users (id) on delete cascade,
+  name_ar text not null,
+  name_en text not null default '',
+  description_ar text not null default '',
+  show_id text not null default 'culture',
+  studio_preview text not null default 'daylight_loft',
+  active_set_id text not null default 'daylight_loft',
+  direction_mode text not null default 'fixed_camera_moving_presenter'
+    check (direction_mode in ('camera_driven', 'fixed_camera_moving_presenter')),
+  default_camera_shot text not null default 'presenter_gfx',
+  slot_a jsonb not null default '{}'::jsonb,
+  slot_b jsonb not null default '{}'::jsonb,
+  character_dna_a jsonb not null default '{}'::jsonb,
+  character_dna_b jsonb not null default '{}'::jsonb,
+  decor_snapshot jsonb not null default '{}'::jsonb,
+  audio_identity jsonb not null default '{}'::jsonb,
+  ducking_config jsonb not null default '{}'::jsonb,
+  default_brand_kit_ids jsonb not null default '[]'::jsonb,
+  pacing_sec_per_beat numeric(5, 2) not null default 5.5,
+  created_at timestamptz not null default timezone('utc', now()),
+  updated_at timestamptz not null default timezone('utc', now())
+);
+
+create index if not exists idx_program_identity_owner on public.program_identity_profiles (owner_id, updated_at desc);
+
+drop trigger if exists trg_program_identity_updated_at on public.program_identity_profiles;
+create trigger trg_program_identity_updated_at
+  before update on public.program_identity_profiles
+  for each row execute function public.set_updated_at();
+
+alter table public.program_identity_profiles enable row level security;
+drop policy if exists "program_identity_owner_all" on public.program_identity_profiles;
+create policy "program_identity_owner_all"
+  on public.program_identity_profiles for all
+  using (auth.uid() = owner_id)
+  with check (auth.uid() = owner_id);
+
+create table if not exists public.advertiser_brand_kits (
+  id uuid primary key default gen_random_uuid(),
+  owner_id uuid not null references auth.users (id) on delete cascade,
+  is_demo_seed boolean not null default false,
+  name_ar text not null,
+  name_en text not null default '',
+  product_name_ar text not null default '',
+  product_desc_ar text not null default '',
+  tagline_ar text not null default '',
+  tagline_en text not null default '',
+  primary_color text not null default '#0F172A',
+  secondary_color text not null default '#F59E0B',
+  accent_color text not null default '#38BDF8',
+  surface_mode text not null default 'dark' check (surface_mode in ('dark', 'light', 'brand_gradient')),
+  logo_storage_path text,
+  product_image_storage_path text,
+  voiceover_asset_id uuid references public.media_assets (id) on delete set null,
+  music_asset_key text,
+  sfx_asset_key text,
+  default_template text not null default 'side_screen_ad'
+    check (default_template in ('motion_graphics', 'animated_logo', 'product_reveal', 'lower_third', 'full_screen_ad', 'side_screen_ad', 'sponsor_banner')),
+  default_animation text not null default 'slide_fade',
+  default_duration_sec numeric(5, 2) not null default 5.5,
+  repeat_count integer not null default 1 check (repeat_count between 1 and 8),
+  placement_times_sec jsonb not null default '[]'::jsonb,
+  created_at timestamptz not null default timezone('utc', now()),
+  updated_at timestamptz not null default timezone('utc', now())
+);
+
+create index if not exists idx_brand_kits_owner on public.advertiser_brand_kits (owner_id, updated_at desc);
+
+drop trigger if exists trg_brand_kits_updated_at on public.advertiser_brand_kits;
+create trigger trg_brand_kits_updated_at
+  before update on public.advertiser_brand_kits
+  for each row execute function public.set_updated_at();
+
+alter table public.advertiser_brand_kits enable row level security;
+drop policy if exists "brand_kits_owner_all" on public.advertiser_brand_kits;
+create policy "brand_kits_owner_all"
+  on public.advertiser_brand_kits for all
+  using (auth.uid() = owner_id)
+  with check (auth.uid() = owner_id);
+
+create table if not exists public.audio_assets_library (
+  id uuid primary key default gen_random_uuid(),
+  owner_id uuid references auth.users (id) on delete cascade,
+  title_ar text not null,
+  title_en text not null default '',
+  role text not null default 'ad_voiceover'
+    check (role in ('host_voice', 'bg_music', 'intro_outro', 'sfx', 'transition_sfx', 'ad_voiceover', 'scene_recording')),
+  source_type text not null default 'mic_recording'
+    check (source_type in ('mic_recording', 'uploaded_file', 'procedural_library')),
+  storage_path text,
+  mime_type text not null default 'audio/webm',
+  duration_sec numeric(8, 2) not null default 0 check (duration_sec >= 0),
+  license_label text not null default 'User Owned / Original',
+  dsp_settings jsonb not null default '{}'::jsonb,
+  reusable_tag text,
+  created_at timestamptz not null default timezone('utc', now()),
+  updated_at timestamptz not null default timezone('utc', now())
+);
+
+create index if not exists idx_audio_assets_owner on public.audio_assets_library (owner_id, role);
+
+drop trigger if exists trg_audio_assets_updated_at on public.audio_assets_library;
+create trigger trg_audio_assets_updated_at
+  before update on public.audio_assets_library
+  for each row execute function public.set_updated_at();
+
+alter table public.audio_assets_library enable row level security;
+drop policy if exists "audio_assets_owner_or_public_read" on public.audio_assets_library;
+create policy "audio_assets_owner_or_public_read"
+  on public.audio_assets_library for select
+  using (owner_id is null or auth.uid() = owner_id);
+drop policy if exists "audio_assets_owner_write" on public.audio_assets_library;
+create policy "audio_assets_owner_write"
+  on public.audio_assets_library for all
+  using (auth.uid() = owner_id)
+  with check (auth.uid() = owner_id);
+
+create table if not exists public.episode_templates (
+  id uuid primary key default gen_random_uuid(),
+  owner_id uuid not null references auth.users (id) on delete cascade,
+  program_identity_id uuid references public.program_identity_profiles (id) on delete set null,
+  title text not null,
+  direction_mode text not null default 'fixed_camera_moving_presenter',
+  segments_snapshot jsonb not null default '[]'::jsonb,
+  brand_kit_ids jsonb not null default '[]'::jsonb,
+  created_at timestamptz not null default timezone('utc', now())
+);
+
+create index if not exists idx_episode_templates_owner on public.episode_templates (owner_id, created_at desc);
+
+alter table public.episode_templates enable row level security;
+drop policy if exists "episode_templates_owner_all" on public.episode_templates;
+create policy "episode_templates_owner_all"
+  on public.episode_templates for all
+  using (auth.uid() = owner_id)
+  with check (auth.uid() = owner_id);
+
+-- Documentation note: spatial editing fields (customPosition, elevation, facingMode, opacity, layerOrder)
+-- are persisted seamlessly inside decor_snapshot jsonb on studio_presets and production_projects,
+-- keeping database reads lightweight while supporting arbitrary 3D stage layouts.
+

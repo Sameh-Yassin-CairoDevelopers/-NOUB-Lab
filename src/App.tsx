@@ -44,6 +44,32 @@ import { BREAK_BUMPER_PRESETS, getShowTheme } from './studio/showCatalog';
 import { getAnchorPersona } from './studio/anchorCatalog';
 import { createDefaultDecorState } from './studio/decorCatalog';
 import {
+  analyzeBeatPerformance,
+  createDefaultCharacterDna,
+  type CharacterDnaProfile,
+  type PerformanceStateId,
+} from './studio/characterDna';
+import type { CameraDirectionMode, CameraLibraryShot } from './studio/cameraLibrary';
+import {
+  audioStudioRuntime,
+  DEFAULT_DUCKING_CONFIG,
+  loadClipBlobFromDb,
+  type DuckingConfig,
+} from './studio/audioStudio';
+import {
+  loadBrandKits,
+  saveBrandKits,
+  type AdTemplateId,
+  type AdvertiserBrandKit,
+  type ScheduledAdAppearance,
+} from './studio/advertiserBrandKits';
+import {
+  instantiateEpisodeFromIdentity,
+  loadProgramIdentities,
+  saveProgramIdentities,
+  type ProgramIdentityProfile,
+} from './studio/programIdentity';
+import {
   cloneDecorState,
   createDecorPreset,
   deleteDecorPreset,
@@ -238,6 +264,164 @@ export function App() {
   );
   const [creditTransactions, setCreditTransactions] = useState<CreditTransactionItem[]>([]);
   const [creditReservations, setCreditReservations] = useState<CreditReservationItem[]>([]);
+
+  // Memo 1 & Memo 2: Program Identity DNA, Character DNA, Camera Mode, Audio Studio, Brand Kits & Spatial Place
+  const [programProfiles, setProgramProfiles] = useState<ProgramIdentityProfile[]>(() => loadProgramIdentities());
+  const [activeProgramProfileId, setActiveProgramProfileId] = useState<string>(() => loadProgramIdentities()[0]?.id ?? '');
+  const [characterDnaA, setCharacterDnaA] = useState<CharacterDnaProfile>(() => createDefaultCharacterDna('host_m01', 1));
+  const [directionMode, setDirectionMode] = useState<CameraDirectionMode>('fixed_camera_moving_presenter');
+  const [activePerfState, setActivePerfState] = useState<PerformanceStateId>('explain');
+  const [ducking, setDucking] = useState<DuckingConfig>({ ...DEFAULT_DUCKING_CONFIG });
+  const [bgMusicAssetId, setBgMusicAssetId] = useState<string>('noub_calm_knowledge_bed');
+  const [brandKits, setBrandKits] = useState<AdvertiserBrandKit[]>(() => loadBrandKits());
+  const [activeBrandAd, setActiveBrandAd] = useState<{ kit: AdvertiserBrandKit; templateId: AdTemplateId } | null>(null);
+  const [framingOverlay, setFramingOverlay] = useState<'none' | 'split_screen' | 'presenter_gfx' | 'product_spotlight'>('none');
+  const [spatialPlaceMode, setSpatialPlaceMode] = useState(false);
+  const [spatialPlaceTargetId, setSpatialPlaceTargetId] = useState<string | null>(null);
+
+  const handleChangeBrandKits = useCallback((next: AdvertiserBrandKit[]) => {
+    setBrandKits(next);
+    saveBrandKits(next);
+  }, []);
+
+  const handlePreviewBrandAd = useCallback((kit: AdvertiserBrandKit, templateId: AdTemplateId) => {
+    setActiveBrandAd({ kit, templateId });
+    if (kit.musicAssetId) {
+      audioStudioRuntime.playProceduralAsset(kit.musicAssetId, 0.55, false, 'sfx');
+    }
+    if (kit.voiceoverClipId) {
+      void loadClipBlobFromDb(kit.voiceoverClipId).then((blob) => {
+        if (blob) {
+          void audioStudioRuntime.playBlobWithDsp(
+            blob,
+            {
+              gain: 1,
+              speed: 1,
+              pitchSemitones: 0,
+              fadeInSec: 0.05,
+              fadeOutSec: 0.1,
+              noiseFilterEnabled: true,
+              eqLowDb: 0,
+              eqMidDb: 1,
+              eqHighDb: 1,
+              compressorEnabled: true,
+              normalizeEnabled: true,
+              trimStartSec: 0,
+              trimEndSec: 0,
+              offsetSec: 0,
+              loop: false,
+              muted: false,
+            },
+            'ad_voiceover',
+          );
+        }
+      });
+    }
+    notify(isAr ? `معاينة إعلان: ${kit.nameAr}` : `Previewing ad: ${kit.nameEn}`);
+  }, [isAr]);
+
+  const handleScheduleBrandAds = useCallback((ads: ScheduledAdAppearance[]) => {
+    const newCues: GraphicCue[] = ads.map((ad, idx) => {
+      const kit = brandKits.find((k) => k.id === ad.brandKitId);
+      return {
+        id: `adcue_${ad.id}_${idx}`,
+        title: kit ? `${kit.nameAr} — ${kit.productNameAr}` : 'إعلان',
+        subtitle: kit?.taglineAr ?? '',
+        badgeText: 'إعلان',
+        startSec: ad.startSec,
+        durationSec: ad.durationSec,
+        position: ad.templateId === 'side_screen_ad' ? 'top_end' : ad.templateId === 'lower_third' ? 'bottom_start' : 'center_card',
+        accentHex: kit?.secondaryColor ?? '#f59e0b',
+      };
+    });
+    setGraphicsCues((prev) => [...prev.filter((c) => !c.id.startsWith('adcue_')), ...newCues]);
+    notify(isAr ? `تمت إضافة ${newCues.length} ظهور إعلاني على الخط الزمني.` : `Scheduled ${newCues.length} ad cues.`);
+  }, [brandKits, isAr]);
+
+  const handleApplyProgramProfile = useCallback((profile: ProgramIdentityProfile, epTitle: string) => {
+    const scaffold = instantiateEpisodeFromIdentity(profile, epTitle);
+    setActiveProgramProfileId(profile.id);
+    setShowId(scaffold.showId);
+    setStudioPreview(scaffold.studioPreview);
+    setDecorState(scaffold.decorSnapshot);
+    setSlotA(scaffold.slotA);
+    setSlotB(scaffold.slotB);
+    setCharacterDnaA(scaffold.characterDnaA);
+    setDirectionMode(scaffold.directionMode);
+    setDucking(scaffold.ducking);
+    setBgMusicAssetId(scaffold.bgMusicAssetId);
+    setFramingOverlay(scaffold.defaultCameraShot === 'presenter_gfx' ? 'presenter_gfx' : 'none');
+    notify(isAr ? `تم إنشاء حلقة جديدة بهوية «${profile.nameAr}» بدون المساس بالحلقات السابقة.` : `Loaded Program DNA: ${profile.nameEn}`);
+  }, [isAr]);
+
+  const handleSaveCurrentAsProgramProfile = useCallback((nameAr: string) => {
+    const nextProfile: ProgramIdentityProfile = {
+      id: `prog_${Date.now()}`,
+      nameAr,
+      nameEn: nameAr,
+      descriptionAr: 'هوية برنامج مخصصة محفوظة من الوضع الحالي للاستوديو والمذيع والصوت.',
+      showId,
+      studioPreview,
+      activeSetId: studioPreview !== 'none' ? studioPreview : getShowTheme(showId).layoutId,
+      slotA: { ...slotA },
+      slotB: { ...slotB },
+      characterDnaA: { ...characterDnaA, categoryWeights: { ...characterDnaA.categoryWeights } },
+      characterDnaB: createDefaultCharacterDna(slotB.personaId, 2),
+      decorState: cloneDecorState(decorState),
+      lightingMood: decorState.swaps.lightingMood,
+      directionMode,
+      defaultCameraShot: directionMode === 'fixed_camera_moving_presenter' ? 'presenter_gfx' : 'two_shot',
+      introMusicAssetId: 'noub_opening_theme',
+      bgMusicAssetId,
+      outroMusicAssetId: 'noub_closing_theme',
+      transitionSfxAssetId: 'noub_whoosh_sfx',
+      ducking: { ...ducking },
+      pacingSecPerBeat: 5.5,
+      defaultBrandKitIds: brandKits.map((k) => k.id),
+      updatedAt: new Date().toISOString(),
+    };
+    const nextList = [nextProfile, ...programProfiles];
+    setProgramProfiles(nextList);
+    setActiveProgramProfileId(nextProfile.id);
+    saveProgramIdentities(nextList);
+  }, [showId, studioPreview, slotA, slotB, characterDnaA, decorState, directionMode, bgMusicAssetId, ducking, brandKits, programProfiles]);
+
+  const handleAutoTagScript = useCallback(() => {
+    let taggedCount = 0;
+    setSegments((prev) =>
+      prev.map((seg) => ({
+        ...seg,
+        beats: seg.beats.map((b, idx) => {
+          const analysis = analyzeBeatPerformance(b.text, idx);
+          taggedCount++;
+          return { ...b, performanceState: analysis.state };
+        }),
+      })),
+    );
+    return { taggedCount };
+  }, []);
+
+  const handleSelectCameraLibraryShot = useCallback((shot: CameraLibraryShot) => {
+    setCameraShot(shot.baseShotId);
+    setCameraMotion(shot.defaultTransition);
+    setCustomCameraPose({ position: shot.position, target: shot.target, fov: shot.fov });
+    setFramingOverlay(shot.framingOverlay ?? 'none');
+    setCameraCutTick((t) => t + 1);
+    notify(isAr ? `لقطة الكاميرا: ${shot.labelAr}` : `Camera: ${shot.labelEn}`);
+  }, [isAr]);
+
+  const handleSpatialStageClick = useCallback((pos: [number, number, number]) => {
+    if (!spatialPlaceTargetId) return;
+    setDecorState((prev) => ({
+      ...prev,
+      addedItems: prev.addedItems.map((it) =>
+        it.id === spatialPlaceTargetId ? { ...it, customPosition: pos } : it,
+      ),
+    }));
+    setSpatialPlaceMode(false);
+    setSpatialPlaceTargetId(null);
+    notify(isAr ? `تم نقل العنصر إلى الإحداثي (${pos[0]}, ${pos[2]})` : `Moved item to (${pos[0]}, ${pos[2]})`);
+  }, [spatialPlaceTargetId, isAr]);
 
   // Subscribe to Supabase auth state (no-op when Supabase is unconfigured)
   useEffect(() => subscribeToAuthState(setAuthSnapshot), []);
@@ -916,7 +1100,19 @@ export function App() {
     (
       id: string,
       patch: Partial<
-        Pick<StudioDecorItem, 'scale' | 'rotationOffsetDeg' | 'colorHex' | 'visible' | 'zone'>
+        Pick<
+          StudioDecorItem,
+          | 'scale'
+          | 'rotationOffsetDeg'
+          | 'colorHex'
+          | 'visible'
+          | 'zone'
+          | 'customPosition'
+          | 'elevation'
+          | 'facingMode'
+          | 'opacity'
+          | 'layerOrder'
+        >
       >,
     ) => {
       commitDecorState((prev) => ({
@@ -1710,6 +1906,14 @@ export function App() {
         exportQuality={exportQuality}
         overlay={overlay}
         activeBreak={activeBreak}
+        characterDnaA={characterDnaA}
+        performanceState={activePerfState}
+        presenterDrivenMotion={directionMode === 'fixed_camera_moving_presenter'}
+        activeBrandAd={activeBrandAd}
+        onDismissBrandAd={() => setActiveBrandAd(null)}
+        spatialPlaceMode={spatialPlaceMode}
+        onSpatialStageClick={handleSpatialStageClick}
+        framingOverlay={framingOverlay}
         isRecording={isRecording}
         recordingSec={recordingSec}
         onRecordingChange={setIsRecording}
@@ -2021,6 +2225,38 @@ export function App() {
           onAdminUpdateRole={adminUpdateUserRole}
           onAdminUpsertCost={adminUpsertOperationCost}
           onNotify={notify}
+          programProfiles={programProfiles}
+          activeProgramProfileId={activeProgramProfileId}
+          onApplyProgramProfile={handleApplyProgramProfile}
+          onSaveCurrentAsProgramProfile={handleSaveCurrentAsProgramProfile}
+          characterDnaA={characterDnaA}
+          onChangeCharacterDnaA={setCharacterDnaA}
+          directionMode={directionMode}
+          onChangeDirectionMode={setDirectionMode}
+          activePerfState={activePerfState}
+          onChangePerfState={setActivePerfState}
+          onAutoTagScript={handleAutoTagScript}
+          ducking={ducking}
+          onChangeDucking={setDucking}
+          bgMusicAssetId={bgMusicAssetId}
+          onSelectBgMusicAsset={setBgMusicAssetId}
+          brandKits={brandKits}
+          onChangeBrandKits={handleChangeBrandKits}
+          onPreviewBrandAd={handlePreviewBrandAd}
+          onScheduleBrandAds={handleScheduleBrandAds}
+          episodeDurationSec={210}
+          onSelectCameraLibraryShot={handleSelectCameraLibraryShot}
+          spatialPlaceMode={spatialPlaceMode}
+          spatialPlaceTargetId={spatialPlaceTargetId}
+          onToggleSpatialPlace={(itemId) => {
+            if (!itemId) {
+              setSpatialPlaceMode(false);
+              setSpatialPlaceTargetId(null);
+            } else {
+              setSpatialPlaceMode(true);
+              setSpatialPlaceTargetId(itemId);
+            }
+          }}
         />
       )}
 

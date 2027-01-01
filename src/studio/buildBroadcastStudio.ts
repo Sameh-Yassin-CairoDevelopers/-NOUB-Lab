@@ -2109,7 +2109,24 @@ export function buildBroadcastStudio(
       if (item.visible === false) continue;
       const resolved = resolveDecorPlacement(item, resolvedSoFar, currentActiveSet);
       resolvedSoFar.push(resolved);
-      customAddedGroup.add(buildCustomDecorItemGroup(item, resolved));
+      const grp = buildCustomDecorItemGroup(item, resolved);
+      if (item.layerOrder !== undefined) grp.renderOrder = item.layerOrder;
+      if (item.opacity !== undefined && item.opacity < 0.99) {
+        const clamped = Math.max(0.2, Math.min(1, item.opacity));
+        grp.traverse((child) => {
+          if ((child as THREE.Mesh).isMesh) {
+            const mesh = child as THREE.Mesh;
+            const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+            mats.forEach((m) => {
+              if ('opacity' in m) {
+                (m as THREE.Material & { opacity: number; transparent: boolean }).transparent = true;
+                (m as THREE.Material & { opacity: number; transparent: boolean }).opacity = clamped;
+              }
+            });
+          }
+        });
+      }
+      customAddedGroup.add(grp);
     }
   };
 

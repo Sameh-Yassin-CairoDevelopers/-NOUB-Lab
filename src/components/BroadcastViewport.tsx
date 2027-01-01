@@ -36,6 +36,9 @@ import {
 } from '../studio/characterComparison';
 import { getComparisonCameraPreset } from '../studio/characterComparisonData';
 import { assetUrl } from '../utils/assetUrl';
+import type { CharacterDnaProfile, PerformanceStateId } from '../studio/characterDna';
+import type { AdTemplateId, AdvertiserBrandKit } from '../studio/advertiserBrandKits';
+import { BrandAdOverlay } from './BrandAdOverlay';
 
 export interface AudioMuxBenchmarkResult {
   blobUrl: string;
@@ -80,6 +83,15 @@ export interface BroadcastViewportProps {
   exportQuality?: ExportQuality;
   overlay: BroadcastOverlayState;
   activeBreak: { type: BreakBumperType; progress01: number } | null;
+  characterDnaA?: CharacterDnaProfile;
+  characterDnaB?: CharacterDnaProfile;
+  performanceState?: PerformanceStateId;
+  presenterDrivenMotion?: boolean;
+  activeBrandAd?: { kit: AdvertiserBrandKit; templateId: AdTemplateId } | null;
+  onDismissBrandAd?: () => void;
+  spatialPlaceMode?: boolean;
+  onSpatialStageClick?: (pos: [number, number, number]) => void;
+  framingOverlay?: 'none' | 'split_screen' | 'presenter_gfx' | 'product_spotlight';
   isRecording: boolean;
   recordingSec: number;
   onRecordingChange: (recording: boolean) => void;
@@ -630,6 +642,15 @@ export const BroadcastViewport = React.forwardRef<BroadcastViewportHandle, Broad
       exportQuality = '720p',
       overlay,
       activeBreak,
+      characterDnaA,
+      characterDnaB,
+      performanceState = 'explain',
+      presenterDrivenMotion = false,
+      activeBrandAd = null,
+      onDismissBrandAd,
+      spatialPlaceMode = false,
+      onSpatialStageClick,
+      framingOverlay = 'none',
       onRecordingChange,
       onRecordingTick,
       onRecordingError,
@@ -723,6 +744,8 @@ export const BroadcastViewport = React.forwardRef<BroadcastViewportHandle, Broad
       comparisonActiveSpeaker,
       comparisonProgress01,
       comparisonTimeline,
+      performanceState,
+      presenterDrivenMotion,
     });
     stateRef.current = {
       activeSpeaker,
@@ -742,6 +765,8 @@ export const BroadcastViewport = React.forwardRef<BroadcastViewportHandle, Broad
       comparisonActiveSpeaker,
       comparisonProgress01,
       comparisonTimeline,
+      performanceState,
+      presenterDrivenMotion,
     };
 
     const studioRef = useRef<BroadcastStudioRig | null>(null);
@@ -1243,6 +1268,8 @@ export const BroadcastViewport = React.forwardRef<BroadcastViewportHandle, Broad
             timeline: st.activeSpeaker === 'A' ? st.activeTimeline : null,
             progress01: st.activeSpeaker === 'A' ? st.speechProgress01 : 0,
             lookAtPartnerYaw: 1,
+            presenterDrivenMotion: st.presenterDrivenMotion,
+            performanceState: st.performanceState,
           });
           anchorBRef.current?.update(dt, elapsed, {
             isSpeaking: st.activeSpeaker === 'B',
@@ -1250,6 +1277,8 @@ export const BroadcastViewport = React.forwardRef<BroadcastViewportHandle, Broad
             timeline: st.activeSpeaker === 'B' ? st.activeTimeline : null,
             progress01: st.activeSpeaker === 'B' ? st.speechProgress01 : 0,
             lookAtPartnerYaw: -1,
+            presenterDrivenMotion: st.presenterDrivenMotion,
+            performanceState: st.performanceState,
           });
         }
 
@@ -1432,6 +1461,15 @@ export const BroadcastViewport = React.forwardRef<BroadcastViewportHandle, Broad
       show.accentHex,
       lang,
     ]);
+
+    // Sync live Character DNA profiles into anchors
+    useEffect(() => {
+      if (characterDnaA) anchorARef.current?.setCharacterDna(characterDnaA);
+    }, [characterDnaA]);
+
+    useEffect(() => {
+      if (characterDnaB) anchorBRef.current?.setCharacterDna(characterDnaB);
+    }, [characterDnaB]);
 
     // Trigger choreographed Director Camera Shot switch (or custom pose override)
     useEffect(() => {
@@ -1882,6 +1920,65 @@ export const BroadcastViewport = React.forwardRef<BroadcastViewportHandle, Broad
             </div>
           );
         })()}
+        {/* Spatial Click-to-Place Raycaster Capture Layer */}
+        {spatialPlaceMode && onSpatialStageClick && (
+          <div
+            onClick={(e) => {
+              const camera = cameraRef.current;
+              const container = mountRef.current;
+              if (!camera || !container) return;
+              const rect = container.getBoundingClientRect();
+              const ndcX = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+              const ndcY = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+              const raycaster = new THREE.Raycaster();
+              raycaster.setFromCamera(new THREE.Vector2(ndcX, ndcY), camera);
+              const floorPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+              const hit = new THREE.Vector3();
+              if (raycaster.ray.intersectPlane(floorPlane, hit)) {
+                onSpatialStageClick([
+                  Number(Math.max(-3.6, Math.min(3.6, hit.x)).toFixed(2)),
+                  0,
+                  Number(Math.max(-2.4, Math.min(1.9, hit.z)).toFixed(2)),
+                ]);
+              }
+            }}
+            className="absolute inset-0 z-25 cursor-crosshair flex items-start justify-center pt-16 pointer-events-auto"
+          >
+            <div className="rounded-lg border border-amber-400 bg-slate-950/85 px-3 py-1.5 text-xs font-bold text-amber-300 shadow-lg">
+              {lang === 'ar'
+                ? 'اضغط على أي نقطة في أرضية الاستوديو لنقل العنصر المحدد إليها'
+                : 'Click anywhere on the studio floor to place the selected item'}
+            </div>
+          </div>
+        )}
+
+        {/* Camera Library Framing Overlays (Split Screen / Presenter w/ Graphics) */}
+        {framingOverlay === 'split_screen' && (
+          <div className="pointer-events-none absolute inset-0 z-20 flex">
+            <div className="flex-1 border-e-2 border-amber-400/80" />
+            <div className="flex-1" />
+          </div>
+        )}
+        {framingOverlay === 'presenter_gfx' && (
+          <div className="pointer-events-none absolute end-16 top-20 z-20 hidden w-56 rounded-xl border border-amber-400/45 bg-slate-950/65 p-3 text-end backdrop-blur-md sm:block">
+            <div className="text-[10px] font-bold text-amber-300">
+              {lang === 'ar' ? 'مساحة جرافيك المذيع' : 'Presenter GFX Slot'}
+            </div>
+            <div className="mt-1 text-xs font-semibold text-white">
+              {show.defaultLowerThirdAr}
+            </div>
+          </div>
+        )}
+
+        {/* Active Animated Advertiser Brand Kit Overlay */}
+        {activeBrandAd && (
+          <BrandAdOverlay
+            kit={activeBrandAd.kit}
+            templateId={activeBrandAd.templateId}
+            lang={lang}
+            onClose={onDismissBrandAd}
+          />
+        )}
       </div>
     );
   },

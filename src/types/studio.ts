@@ -119,6 +119,17 @@ export interface DialogueBeat {
   breakAfter?: BreakBumperType;
   breakDurationSec?: number;
   locked?: boolean;
+  performanceState?:
+    | 'explain'
+    | 'question'
+    | 'emphasis'
+    | 'surprise'
+    | 'humor'
+    | 'transition'
+    | 'story'
+    | 'citation'
+    | 'serious'
+    | 'direct_address';
 }
 
 export interface BroadcastSegment {
@@ -222,10 +233,13 @@ export type ActiveDrawerId =
   | null
   | 'projects'
   | 'production'
+  | 'identity'
   | 'script'
   | 'studio'
   | 'anchors'
   | 'director'
+  | 'audio'
+  | 'ads'
   | 'sponsor'
   | 'credits'
   | 'admin'
@@ -313,6 +327,8 @@ export type DecorPlacementZone =
   | 'extended_left'
   | 'extended_right';
 
+export type DecorFacingMode = 'toward_host' | 'toward_camera' | 'side' | 'custom';
+
 export interface StudioDecorItem {
   id: string;
   componentId?: string;
@@ -323,6 +339,14 @@ export interface StudioDecorItem {
   rotationOffsetDeg?: number; // -180..180
   colorHex?: string;
   visible?: boolean;
+  /** Free spatial override coordinates set via click-to-place or sliders */
+  customPosition?: [number, number, number];
+  /** Vertical elevation above studio floor (meters) */
+  elevation?: number;
+  facingMode?: DecorFacingMode;
+  /** Visual opacity 0.25..1 */
+  opacity?: number;
+  layerOrder?: number;
 }
 
 export type DeskShapeSwapId =
