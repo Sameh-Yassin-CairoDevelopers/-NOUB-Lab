@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   ChevronDown,
   ChevronUp,
@@ -6,10 +6,15 @@ import {
   Download,
   Film,
   Loader2,
+  Music,
   Play,
   Square,
   Trash2,
+  Upload,
   Video,
+  Volume2,
+  VolumeX,
+  X,
 } from 'lucide-react';
 import {
   DEMO_PRODUCTIONS,
@@ -20,6 +25,7 @@ import {
   type StoredDemoVideoMeta,
 } from '../studio/demoProductions';
 import { getAnchorPersona } from '../studio/anchorCatalog';
+import { ROYALTY_FREE_AUDIO_LIBRARY } from '../studio/audioStudio';
 
 export interface DemoRenderQueueState {
   active: boolean;
@@ -43,6 +49,20 @@ export interface DemoProductionsDrawerProps {
   onRenderAllSequentially: () => void;
   onCancelQueue: () => void;
   onDeleteSavedVideo: (demoId: string) => void;
+  bgMusicEnabled: boolean;
+  onToggleBgMusic: (enabled: boolean) => void;
+  onStopAllMusic: () => void;
+  bgMusicAssetId: string;
+  onSelectBgMusicAsset: (assetId: string) => void;
+  bgMusicVolume: number;
+  onChangeBgMusicVolume: (vol: number) => void;
+  sfxVolume: number;
+  onChangeSfxVolume: (vol: number) => void;
+  customBgMusicName?: string | null;
+  onImportCustomBgMusic?: (file: File) => void;
+  onClearCustomBgMusic?: () => void;
+  hideLowerThirdDuringCaptions: boolean;
+  onToggleHideLowerThirdDuringCaptions: (hide: boolean) => void;
 }
 
 function formatBytesMb(bytes: number): string {
@@ -74,10 +94,26 @@ export const DemoProductionsDrawer: React.FC<DemoProductionsDrawerProps> = ({
   onRenderAllSequentially,
   onCancelQueue,
   onDeleteSavedVideo,
+  bgMusicEnabled,
+  onToggleBgMusic,
+  onStopAllMusic,
+  bgMusicAssetId,
+  onSelectBgMusicAsset,
+  bgMusicVolume,
+  onChangeBgMusicVolume,
+  sfxVolume,
+  onChangeSfxVolume,
+  customBgMusicName = null,
+  onImportCustomBgMusic,
+  onClearCustomBgMusic,
+  hideLowerThirdDuringCaptions,
+  onToggleHideLowerThirdDuringCaptions,
 }) => {
   const isAr = lang === 'ar';
   const [expandedScenesId, setExpandedScenesId] = useState<string | null>(null);
   const [previewVideoUrls, setPreviewVideoUrls] = useState<Record<string, string>>({});
+  const customMusicInputRef = useRef<HTMLInputElement | null>(null);
+  const musicBeds = ROYALTY_FREE_AUDIO_LIBRARY.filter((a) => a.category === 'music_bed');
   const [quota, setQuota] = useState<{ supported: boolean; usedMb: number; quotaMb: number }>({
     supported: false,
     usedMb: 0,
@@ -223,6 +259,154 @@ export const DemoProductionsDrawer: React.FC<DemoProductionsDrawerProps> = ({
             </span>
           </button>
         )}
+      </div>
+
+      {/* Audio, Music & Caption HUD Controls */}
+      <div className="rounded-xl bg-[#0a172b] border border-slate-700/80 p-3 space-y-2.5">
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-1.5 text-xs font-extrabold text-white">
+            <Music className="w-3.5 h-3.5 text-sky-400 shrink-0" />
+            <span>{isAr ? 'التحكم بالموسيقى والمؤثرات والمانشيت' : 'Audio, Music & Banner Controls'}</span>
+          </div>
+          <button
+            type="button"
+            onClick={onStopAllMusic}
+            className="px-2 py-1 rounded-md bg-rose-950/70 hover:bg-rose-800/80 border border-rose-500/40 text-[10px] font-bold text-rose-200 flex items-center gap-1 whitespace-nowrap"
+          >
+            <VolumeX className="w-3 h-3" />
+            <span>{isAr ? 'إيقاف الموسيقى الآن' : 'Stop Music Now'}</span>
+          </button>
+        </div>
+
+        {/* Enable / Disable Background Music Toggle */}
+        <div className="grid grid-cols-2 gap-1.5">
+          <button
+            type="button"
+            onClick={() => onToggleBgMusic(!bgMusicEnabled)}
+            className={`py-1.5 px-2.5 rounded-lg text-[11px] font-extrabold flex items-center justify-center gap-1.5 border transition-colors ${
+              bgMusicEnabled
+                ? 'bg-emerald-500/15 border-emerald-400/60 text-emerald-200'
+                : 'bg-slate-900 border-slate-700 text-slate-400'
+            }`}
+          >
+            {bgMusicEnabled ? <Volume2 className="w-3.5 h-3.5 shrink-0" /> : <VolumeX className="w-3.5 h-3.5 shrink-0" />}
+            <span>
+              {bgMusicEnabled
+                ? isAr
+                  ? 'الموسيقى الخلفية: مفعّلة'
+                  : 'BG Music: ON'
+                : isAr
+                  ? 'الموسيقى الخلفية: موقوفة'
+                  : 'BG Music: OFF'}
+            </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => customMusicInputRef.current?.click()}
+            className="py-1.5 px-2.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-600/80 text-[11px] font-bold text-slate-100 flex items-center justify-center gap-1.5 whitespace-nowrap"
+          >
+            <Upload className="w-3.5 h-3.5 shrink-0" />
+            <span>{isAr ? 'رفع مقطوعة MP3 خاصة' : 'Upload Custom MP3'}</span>
+          </button>
+          <input
+            ref={customMusicInputRef}
+            type="file"
+            accept="audio/*"
+            className="hidden"
+            onChange={(e) => {
+              const f = e.target.files?.[0];
+              if (f) onImportCustomBgMusic?.(f);
+              e.target.value = '';
+            }}
+          />
+        </div>
+
+        {/* Active Custom MP3 indicator OR Calm Track Selector */}
+        {customBgMusicName ? (
+          <div className="flex items-center justify-between gap-2 rounded-lg bg-amber-500/10 border border-amber-400/40 px-2.5 py-1.5 text-[11px] text-amber-200">
+            <span className="truncate font-bold">
+              {isAr ? `مقطوعتك النشطة: ${customBgMusicName}` : `Custom track: ${customBgMusicName}`}
+            </span>
+            <button
+              type="button"
+              onClick={() => onClearCustomBgMusic?.()}
+              className="p-0.5 rounded hover:bg-amber-500/20 text-amber-200 shrink-0"
+              title={isAr ? 'العودة للموسيقى الهادئة المدمجة' : 'Revert to built-in calm music'}
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        ) : (
+          <label className="block text-[10px] text-slate-300 space-y-1">
+            <span>{isAr ? 'اختيار الخلفية الموسيقية الهادئة (120 ثانية متصلة دون تكرار مزعج):' : 'Calm Evolving Background Track (120s):'}</span>
+            <select
+              value={bgMusicAssetId}
+              disabled={!bgMusicEnabled}
+              onChange={(e) => onSelectBgMusicAsset(e.target.value)}
+              className="w-full px-2 py-1.5 rounded-lg bg-[#050d18] border border-slate-700 text-[11px] font-bold text-slate-100 disabled:opacity-45"
+            >
+              {musicBeds.map((m) => (
+                <option key={m.id} value={m.id}>
+                  {isAr ? m.titleAr : m.titleEn}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+
+        {/* Background Music & SFX Volume Sliders */}
+        <div className="grid grid-cols-2 gap-2.5 pt-0.5">
+          <label className="block text-[10px] text-slate-300">
+            <div className="flex items-center justify-between mb-1">
+              <span>{isAr ? 'مستوى الموسيقى' : 'Music Vol'}</span>
+              <span className="tabular-nums font-bold text-sky-300">
+                {bgMusicEnabled ? `${Math.round(bgMusicVolume * 100)}%` : '0%'}
+              </span>
+            </div>
+            <input
+              type="range"
+              min={0}
+              max={1}
+              step={0.02}
+              disabled={!bgMusicEnabled}
+              value={bgMusicVolume}
+              onChange={(e) => onChangeBgMusicVolume(Number(e.target.value))}
+              className="w-full accent-sky-400 disabled:opacity-40"
+            />
+          </label>
+
+          <label className="block text-[10px] text-slate-300">
+            <div className="flex items-center justify-between mb-1">
+              <span>{isAr ? 'مستوى المؤثرات' : 'SFX Vol'}</span>
+              <span className="tabular-nums font-bold text-amber-300">{Math.round(sfxVolume * 100)}%</span>
+            </div>
+            <input
+              type="range"
+              min={0}
+              max={1}
+              step={0.02}
+              value={sfxVolume}
+              onChange={(e) => onChangeSfxVolume(Number(e.target.value))}
+              className="w-full accent-amber-400"
+            />
+          </label>
+        </div>
+
+        {/* Auto-Hide Lower-Third & Sponsor during Spoken Captions */}
+        <label className="flex items-center justify-between gap-2 rounded-lg bg-[#060f1d] border border-slate-800 px-2.5 py-2 cursor-pointer">
+          <span className="text-[11px] font-bold text-slate-200 leading-snug">
+            {isAr
+              ? 'إخفاء شريط المانشيت وأيقونات المعلنين تلقائياً أثناء عرض كلام الحوار'
+              : 'Auto-hide lower-third & sponsor bar while dialogue captions show'}
+          </span>
+          <input
+            type="checkbox"
+            checked={hideLowerThirdDuringCaptions}
+            onChange={(e) => onToggleHideLowerThirdDuringCaptions(e.target.checked)}
+            className="w-4 h-4 accent-emerald-400 shrink-0"
+          />
+        </label>
       </div>
 
       {/* The 3 Ready Productions */}

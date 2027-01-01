@@ -384,6 +384,18 @@ export interface StudioSideRailsProps {
   onChangeDucking?: (next: DuckingConfig) => void;
   bgMusicAssetId?: string;
   onSelectBgMusicAsset?: (assetId: string) => void;
+  bgMusicEnabled?: boolean;
+  onToggleBgMusic?: (enabled: boolean) => void;
+  onStopAllMusic?: () => void;
+  bgMusicVolume?: number;
+  onChangeBgMusicVolume?: (vol: number) => void;
+  sfxVolume?: number;
+  onChangeSfxVolume?: (vol: number) => void;
+  customBgMusicClip?: { id: string; name: string } | null;
+  onImportCustomBgMusic?: (file: File) => void;
+  onSelectCustomBgMusicClip?: (clip: { id: string; name: string } | null) => void;
+  hideLowerThirdDuringCaptions?: boolean;
+  onToggleHideLowerThirdDuringCaptions?: (hide: boolean) => void;
   brandKits?: AdvertiserBrandKit[];
   onChangeBrandKits?: (next: AdvertiserBrandKit[]) => void;
   onPreviewBrandAd?: (kit: AdvertiserBrandKit, templateId: AdTemplateId) => void;
@@ -2996,6 +3008,20 @@ export const StudioSideRails: React.FC<StudioSideRailsProps> = (props) => {
                 onRenderAllSequentially={() => props.onRenderAllDemosSequentially?.()}
                 onCancelQueue={() => props.onCancelDemoQueue?.()}
                 onDeleteSavedVideo={(id) => props.onDeleteDemoFromVault?.(id)}
+                bgMusicEnabled={props.bgMusicEnabled ?? true}
+                onToggleBgMusic={(en) => props.onToggleBgMusic?.(en)}
+                onStopAllMusic={() => props.onStopAllMusic?.()}
+                bgMusicAssetId={props.bgMusicAssetId ?? 'noub_calm_knowledge_bed'}
+                onSelectBgMusicAsset={(id) => props.onSelectBgMusicAsset?.(id)}
+                bgMusicVolume={props.bgMusicVolume ?? 0.24}
+                onChangeBgMusicVolume={(v) => props.onChangeBgMusicVolume?.(v)}
+                sfxVolume={props.sfxVolume ?? 0.3}
+                onChangeSfxVolume={(v) => props.onChangeSfxVolume?.(v)}
+                customBgMusicName={props.customBgMusicClip?.name ?? null}
+                onImportCustomBgMusic={(f) => props.onImportCustomBgMusic?.(f)}
+                onClearCustomBgMusic={() => props.onSelectCustomBgMusicClip?.(null)}
+                hideLowerThirdDuringCaptions={props.hideLowerThirdDuringCaptions ?? true}
+                onToggleHideLowerThirdDuringCaptions={(h) => props.onToggleHideLowerThirdDuringCaptions?.(h)}
               />
             )}
 
@@ -3111,6 +3137,15 @@ export const StudioSideRails: React.FC<StudioSideRailsProps> = (props) => {
                   onChangeDucking={props.onChangeDucking}
                   bgMusicAssetId={props.bgMusicAssetId}
                   onSelectBgMusicAsset={props.onSelectBgMusicAsset}
+                  bgMusicEnabled={props.bgMusicEnabled}
+                  onToggleBgMusic={props.onToggleBgMusic}
+                  onStopAllMusic={props.onStopAllMusic}
+                  bgMusicVolume={props.bgMusicVolume}
+                  onChangeBgMusicVolume={props.onChangeBgMusicVolume}
+                  sfxVolume={props.sfxVolume}
+                  onChangeSfxVolume={props.onChangeSfxVolume}
+                  customBgMusicClipId={props.customBgMusicClip?.id ?? null}
+                  onSelectCustomBgMusicClip={props.onSelectCustomBgMusicClip}
                 />
               )}
 

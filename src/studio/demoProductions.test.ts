@@ -6,6 +6,10 @@ import {
   computeDemoDurationBreakdown,
 } from './demoProductions.ts';
 import { getCameraShotForSet } from './showCatalog.ts';
+import {
+  ROYALTY_FREE_AUDIO_LIBRARY,
+  audioStudioRuntime,
+} from './audioStudio.ts';
 
 test('DEMO_PRODUCTIONS provides 3 complete, distinct 90-120s productions', () => {
   assert.equal(DEMO_PRODUCTIONS.length, 3);
@@ -89,4 +93,17 @@ test('cloneDemoSpec returns isolated copy without mutating canonical demo config
   copy.decorState.swaps.wallTone = 'warm_sand';
   assert.notEqual(orig.segments[0].headline, 'Modified Headline');
   assert.notEqual(orig.decorState.swaps.wallTone, 'warm_sand');
+});
+
+test('audio library music beds are long-form (>= 120s) and expose live volume/mute controls', () => {
+  const beds = ROYALTY_FREE_AUDIO_LIBRARY.filter((a) => a.category === 'music_bed');
+  assert.ok(beds.length >= 3);
+  for (const bed of beds) {
+    assert.ok(bed.durationSec >= 120, `${bed.id} must be >= 120s non-repetitive bed`);
+  }
+  audioStudioRuntime.setBgMusicVolume(0.22);
+  assert.equal(audioStudioRuntime.getBgMusicVolume(), 0.22);
+  audioStudioRuntime.setSfxVolume(0.31);
+  assert.equal(audioStudioRuntime.getSfxVolume(), 0.31);
+  audioStudioRuntime.stopCategory('all_music');
 });

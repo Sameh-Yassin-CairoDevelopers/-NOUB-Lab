@@ -79,108 +79,108 @@ export interface ProceduralAudioAsset {
 export const ROYALTY_FREE_AUDIO_LIBRARY: ProceduralAudioAsset[] = [
   {
     id: 'noub_opening_theme',
-    titleAr: 'مقدمة برنامج إعلامي (Opening)',
-    titleEn: 'Broadcast Opening Theme',
+    titleAr: 'مقدمة بيانو دافئة (Soft Opening)',
+    titleEn: 'Warm Broadcast Piano Intro',
     category: 'music_intro',
-    durationSec: 12,
-    moodAr: 'حماسي وواثق',
+    durationSec: 10,
+    moodAr: 'هادئ ومرحّب',
     licenseLabel: 'NOUB Original Procedural — Commercial-Safe (CC0 Eq.)',
-    sourceLabel: 'Built-in Web Audio Synthesizer',
-    bpm: 112,
+    sourceLabel: 'Warm Felt Piano & Hall Reverb',
+    bpm: 72,
   },
   {
     id: 'noub_calm_knowledge_bed',
-    titleAr: 'خلفية معرفية هادئة (Bed)',
-    titleEn: 'Calm Knowledge Bed',
+    titleAr: 'بيانو هادئ متصل (Felt Piano · 120ث)',
+    titleEn: 'Soft Evolving Felt Piano (120s)',
     category: 'music_bed',
-    durationSec: 24,
-    moodAr: 'ذكي ومتزن للشرح',
+    durationSec: 120,
+    moodAr: 'ناعم جداً ومستمر دون تكرار سريع',
     licenseLabel: 'NOUB Original Procedural — Commercial-Safe (CC0 Eq.)',
-    sourceLabel: 'Built-in Web Audio Synthesizer',
-    bpm: 92,
+    sourceLabel: 'Felt Piano + Hall Convolver',
+    bpm: 66,
   },
   {
     id: 'noub_story_tension_bed',
-    titleAr: 'خلفية سرد وتشويق (Tension)',
-    titleEn: 'Story & Tension Bed',
+    titleAr: 'أوتار شرقية هادئة (Warm Strings & Harp · 120ث)',
+    titleEn: 'Warm Oriental Strings & Harp (120s)',
     category: 'music_bed',
-    durationSec: 20,
-    moodAr: 'غامض وهادئ للحكاية',
+    durationSec: 120,
+    moodAr: 'درامي رقيق وعاطفي هادئ',
     licenseLabel: 'NOUB Original Procedural — Commercial-Safe (CC0 Eq.)',
-    sourceLabel: 'Built-in Web Audio Synthesizer',
-    bpm: 84,
+    sourceLabel: 'Soft Cello Pad + Harp Plucks',
+    bpm: 60,
   },
   {
     id: 'noub_tech_pulse_bed',
-    titleAr: 'نبض تقني وعصري (Pulse)',
-    titleEn: 'Modern Tech Pulse Bed',
+    titleAr: 'رودز ليلي ناعم (Soft Ambient Rhodes · 120ث)',
+    titleEn: 'Soft Ambient Lounge Rhodes (120s)',
     category: 'music_bed',
-    durationSec: 18,
-    moodAr: 'عصري وسريع الإيقاع',
+    durationSec: 120,
+    moodAr: 'عصري هادئ وسلس للحوار',
     licenseLabel: 'NOUB Original Procedural — Commercial-Safe (CC0 Eq.)',
-    sourceLabel: 'Built-in Web Audio Synthesizer',
-    bpm: 120,
+    sourceLabel: 'Warm Rhodes & Lowpass Reverb',
+    bpm: 74,
   },
   {
     id: 'noub_closing_theme',
-    titleAr: 'موسيقى ختام دافئة (Outro)',
-    titleEn: 'Warm Closing Outro',
+    titleAr: 'موسيقى ختام هادئة (Warm Closing)',
+    titleEn: 'Warm Piano Outro',
     category: 'music_outro',
     durationSec: 10,
-    moodAr: 'دافئ ومرحّب',
+    moodAr: 'دافئ ومطمئن',
     licenseLabel: 'NOUB Original Procedural — Commercial-Safe (CC0 Eq.)',
-    sourceLabel: 'Built-in Web Audio Synthesizer',
-    bpm: 96,
+    sourceLabel: 'Warm Felt Piano & Hall Reverb',
+    bpm: 68,
   },
   {
     id: 'noub_ad_sting',
-    titleAr: 'نغمة إعلانية سريعة (Ad Sting)',
-    titleEn: 'Commercial Brand Sting',
+    titleAr: 'فاصل موسيقي ناعم للإعلان (Soft Ad Sting)',
+    titleEn: 'Soft Commercial Harp Sting',
     category: 'ad_sting',
-    durationSec: 3.2,
-    moodAr: 'إعلاني لامع',
+    durationSec: 2.8,
+    moodAr: 'مشرق وناعم',
     licenseLabel: 'NOUB Original Procedural — Commercial-Safe (CC0 Eq.)',
-    sourceLabel: 'Built-in Web Audio Synthesizer',
+    sourceLabel: 'Soft Harp & Bell',
   },
   {
     id: 'noub_whoosh_sfx',
-    titleAr: 'مؤثر انتقال سريع (Whoosh)',
-    titleEn: 'Air Whoosh Transition',
+    titleAr: 'انتقال هوائي خفيف (Soft Whoosh)',
+    titleEn: 'Gentle Air Transition',
     category: 'transition',
-    durationSec: 0.9,
-    moodAr: 'انتقال بصري ناعم',
+    durationSec: 0.75,
+    moodAr: 'انتقال ناعم جداً',
     licenseLabel: 'NOUB Original Procedural — Commercial-Safe (CC0 Eq.)',
-    sourceLabel: 'Built-in Web Audio Synthesizer',
+    sourceLabel: 'Filtered Pink-Like Breeze',
   },
   {
     id: 'noub_info_pop_sfx',
-    titleAr: 'نغمة ظهور معلومة (Pop)',
-    titleEn: 'Info Graphic Pop',
+    titleAr: 'نغمة معلومة ناعمة (Soft Marimba Pop)',
+    titleEn: 'Soft Wood Info Note',
     category: 'sfx',
-    durationSec: 0.35,
-    moodAr: 'واضح ومختصر',
+    durationSec: 0.3,
+    moodAr: 'هادئ ومنخفض الحدة',
     licenseLabel: 'NOUB Original Procedural — Commercial-Safe (CC0 Eq.)',
-    sourceLabel: 'Built-in Web Audio Synthesizer',
+    sourceLabel: 'Soft Warm Marimba Sine',
   },
   {
     id: 'noub_reveal_chime',
-    titleAr: 'جرس كشف المنتج (Reveal)',
-    titleEn: 'Product Reveal Chime',
+    titleAr: 'رنين كشف هادئ (Soft Reveal)',
+    titleEn: 'Gentle Reveal Chime',
     category: 'sfx',
-    durationSec: 1.6,
-    moodAr: 'إيجابي وفخم',
+    durationSec: 1.4,
+    moodAr: 'أنيق ومنخفض',
     licenseLabel: 'NOUB Original Procedural — Commercial-Safe (CC0 Eq.)',
-    sourceLabel: 'Built-in Web Audio Synthesizer',
+    sourceLabel: 'Soft Harp Arpeggio',
   },
   {
     id: 'noub_dramatic_hit',
-    titleAr: 'ضربة درامية قصيرة (Hit)',
-    titleEn: 'Broadcast Dramatic Hit',
+    titleAr: 'نبضة تأكيد ناعمة (Soft Deep Hit)',
+    titleEn: 'Soft Cinematic Swell',
     category: 'sfx',
-    durationSec: 1.8,
-    moodAr: 'تركيز درامي',
+    durationSec: 1.5,
+    moodAr: 'عميق بلا حدة',
     licenseLabel: 'NOUB Original Procedural — Commercial-Safe (CC0 Eq.)',
-    sourceLabel: 'Built-in Web Audio Synthesizer',
+    sourceLabel: 'Low-Passed Sub Resonance',
   },
 ];
 
@@ -391,7 +391,16 @@ export class AudioStudioRuntime {
   private ctx: AudioContext | null = null;
   private externalDestNode: AudioNode | null = null;
   private recordDest: MediaStreamAudioDestinationNode | null = null;
-  private activeSourceNodes = new Map<string, { stop: () => void; gainNode: GainNode; baseGain: number; role: AudioTrackRole }>();
+  private reverbNode: ConvolverNode | null = null;
+  private reverbCtx: AudioContext | null = null;
+  private bgVolumeMultiplier = 0.28;
+  private sfxVolumeMultiplier = 0.32;
+  private currentDuckVoiceActive = false;
+  private currentDuckConfig: DuckingConfig = { ...DEFAULT_DUCKING_CONFIG };
+  private activeSourceNodes = new Map<
+    string,
+    { stop: () => void; gainNode: GainNode; baseGain: number; role: AudioTrackRole }
+  >();
   private micRecorder: MediaRecorder | null = null;
   private micStream: MediaStream | null = null;
   private micChunks: Blob[] = [];
@@ -408,7 +417,9 @@ export class AudioStudioRuntime {
 
   private ensureContext(): AudioContext {
     if (!this.ctx) {
-      const Ctor = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+      const Ctor =
+        window.AudioContext ||
+        (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
       this.ctx = new Ctor();
     }
     if (this.ctx.state === 'suspended') {
@@ -419,6 +430,72 @@ export class AudioStudioRuntime {
 
   public getContext(): AudioContext {
     return this.ensureContext();
+  }
+
+  /** Creates a lush stereo concert-hall impulse response lazily so felt piano & strings bloom warmly */
+  private getOrCreateReverb(ctx: AudioContext): ConvolverNode {
+    if (this.reverbNode && this.reverbCtx === ctx) {
+      return this.reverbNode;
+    }
+    const len = Math.floor(ctx.sampleRate * 2.5);
+    const impulse = ctx.createBuffer(2, len, ctx.sampleRate);
+    for (let ch = 0; ch < 2; ch++) {
+      const data = impulse.getChannelData(ch);
+      // Warm early reflections + smoothed exponential high-damped tail
+      let prev = 0;
+      for (let i = 0; i < len; i++) {
+        const decay = Math.pow(1 - i / len, 3.1);
+        const white = Math.random() * 2 - 1;
+        prev = prev * 0.72 + white * 0.28; // gentle lowpass damping on tail
+        data[i] = prev * decay * 0.36;
+      }
+    }
+    const conv = ctx.createConvolver();
+    conv.buffer = impulse;
+    this.reverbNode = conv;
+    this.reverbCtx = ctx;
+    return conv;
+  }
+
+  public setBgMusicVolume(vol: number): void {
+    this.bgVolumeMultiplier = Math.max(0, Math.min(1, vol));
+    const ctx = this.ctx;
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    this.activeSourceNodes.forEach((entry) => {
+      if (entry.role === 'bg_music' || entry.role === 'intro_outro') {
+        const effectiveBase = entry.baseGain * this.bgVolumeMultiplier;
+        const target = computeDuckedMusicGain(
+          effectiveBase,
+          this.currentDuckVoiceActive,
+          this.currentDuckConfig,
+        );
+        entry.gainNode.gain.cancelScheduledValues(now);
+        entry.gainNode.gain.setValueAtTime(entry.gainNode.gain.value, now);
+        entry.gainNode.gain.linearRampToValueAtTime(target, now + 0.08);
+      }
+    });
+  }
+
+  public getBgMusicVolume(): number {
+    return this.bgVolumeMultiplier;
+  }
+
+  public setSfxVolume(vol: number): void {
+    this.sfxVolumeMultiplier = Math.max(0, Math.min(1, vol));
+  }
+
+  public getSfxVolume(): number {
+    return this.sfxVolumeMultiplier;
+  }
+
+  public stopCategory(target: AudioTrackRole | 'all_music'): void {
+    const matches = Array.from(this.activeSourceNodes.entries()).filter(([, entry]) =>
+      target === 'all_music'
+        ? entry.role === 'bg_music' || entry.role === 'intro_outro'
+        : entry.role === target,
+    );
+    matches.forEach(([, entry]) => entry.stop());
   }
 
   public getOrCreateRecordStream(): MediaStream {
@@ -478,6 +555,94 @@ export class AudioStudioRuntime {
     return !!this.micRecorder && this.micRecorder.state === 'recording';
   }
 
+  /**
+   * Warm felt-piano / soft Rhodes / mellow string note synthesizer routed through
+   * gentle low-pass filter + hall reverb — ZERO buzzy continuous oscillators.
+   */
+  private playWarmAcousticNote(
+    ctx: AudioContext,
+    dryBus: AudioNode,
+    wetBus: AudioNode,
+    freq: number,
+    startTime: number,
+    durationSec: number,
+    peakGain: number,
+    voiceType: 'felt_piano' | 'oriental_harp' | 'soft_rhodes' | 'warm_cello',
+    stoppers: Array<() => void>,
+  ): void {
+    const noteGain = ctx.createGain();
+    const toneFilter = ctx.createBiquadFilter();
+    toneFilter.type = 'lowpass';
+    toneFilter.Q.value = 0.55;
+
+    const osc1 = ctx.createOscillator();
+    osc1.type = 'sine';
+    osc1.frequency.setValueAtTime(freq, startTime);
+
+    const osc2 = ctx.createOscillator();
+    const osc2Gain = ctx.createGain();
+    osc2.type = 'sine';
+
+    if (voiceType === 'warm_cello') {
+      // Deep warm bowed fundamental — filtered heavily below 340Hz so zero buzz ever passes
+      toneFilter.frequency.setValueAtTime(340, startTime);
+      osc2.frequency.setValueAtTime(freq * 2, startTime);
+      osc2Gain.gain.setValueAtTime(0.16, startTime);
+      noteGain.gain.setValueAtTime(0.0001, startTime);
+      noteGain.gain.linearRampToValueAtTime(peakGain, startTime + Math.min(0.65, durationSec * 0.28));
+      noteGain.gain.setValueAtTime(peakGain * 0.85, startTime + durationSec * 0.65);
+      noteGain.gain.exponentialRampToValueAtTime(0.0001, startTime + durationSec);
+    } else if (voiceType === 'soft_rhodes') {
+      // Warm Rhodes bell shimmer decaying rapidly into rounded fundamental
+      toneFilter.frequency.setValueAtTime(760, startTime);
+      osc2.frequency.setValueAtTime(freq * 2, startTime);
+      osc2Gain.gain.setValueAtTime(0.14, startTime);
+      osc2Gain.gain.exponentialRampToValueAtTime(0.02, startTime + 0.35);
+      noteGain.gain.setValueAtTime(0.0001, startTime);
+      noteGain.gain.linearRampToValueAtTime(peakGain, startTime + 0.045);
+      noteGain.gain.exponentialRampToValueAtTime(peakGain * 0.25, startTime + durationSec * 0.45);
+      noteGain.gain.exponentialRampToValueAtTime(0.0001, startTime + durationSec);
+    } else if (voiceType === 'oriental_harp') {
+      // Soft nylon/oud-harp shimmer with subtle sub-octave warmth
+      toneFilter.frequency.setValueAtTime(840, startTime);
+      osc2.frequency.setValueAtTime(freq * 0.5, startTime);
+      osc2Gain.gain.setValueAtTime(0.22, startTime);
+      noteGain.gain.setValueAtTime(0.0001, startTime);
+      noteGain.gain.linearRampToValueAtTime(peakGain, startTime + 0.028);
+      noteGain.gain.exponentialRampToValueAtTime(0.0001, startTime + durationSec);
+    } else {
+      // Felt Piano: soft padded hammer transient + mellow long room tail
+      toneFilter.frequency.setValueAtTime(620, startTime);
+      osc2.frequency.setValueAtTime(freq * 2, startTime);
+      osc2Gain.gain.setValueAtTime(0.09, startTime);
+      osc2Gain.gain.exponentialRampToValueAtTime(0.015, startTime + 0.25);
+      noteGain.gain.setValueAtTime(0.0001, startTime);
+      noteGain.gain.linearRampToValueAtTime(peakGain, startTime + 0.048);
+      noteGain.gain.exponentialRampToValueAtTime(peakGain * 0.3, startTime + durationSec * 0.42);
+      noteGain.gain.exponentialRampToValueAtTime(0.0001, startTime + durationSec);
+    }
+
+    osc1.connect(toneFilter);
+    osc2.connect(osc2Gain).connect(toneFilter);
+    toneFilter.connect(noteGain);
+    noteGain.connect(dryBus);
+    noteGain.connect(wetBus);
+
+    const safeStop = startTime + durationSec + 0.08;
+    osc1.start(startTime);
+    osc1.stop(safeStop);
+    osc2.start(startTime);
+    osc2.stop(safeStop);
+    stoppers.push(() => {
+      try {
+        osc1.stop();
+        osc2.stop();
+      } catch {
+        // already stopped
+      }
+    });
+  }
+
   /** Plays a royalty-free procedural asset through destination + optional WebM recording bus */
   public playProceduralAsset(
     assetId: string,
@@ -486,10 +651,19 @@ export class AudioStudioRuntime {
     role: AudioTrackRole = 'bg_music',
   ): { stop: () => void } {
     const ctx = this.ensureContext();
-    const asset = ROYALTY_FREE_AUDIO_LIBRARY.find((a) => a.id === assetId) ?? ROYALTY_FREE_AUDIO_LIBRARY[0];
+    const asset =
+      ROYALTY_FREE_AUDIO_LIBRARY.find((a) => a.id === assetId) ?? ROYALTY_FREE_AUDIO_LIBRARY[0];
     const now = ctx.currentTime;
+
+    const isMusicRole = role === 'bg_music' || role === 'intro_outro';
+    const roleVol = isMusicRole ? this.bgVolumeMultiplier : this.sfxVolumeMultiplier;
+    const effectiveBase = gain * roleVol;
+    const initialGain = isMusicRole
+      ? computeDuckedMusicGain(effectiveBase, this.currentDuckVoiceActive, this.currentDuckConfig)
+      : Math.max(0, Math.min(1.2, effectiveBase));
+
     const masterGain = ctx.createGain();
-    masterGain.gain.setValueAtTime(Math.max(0, Math.min(1.5, gain)), now);
+    masterGain.gain.setValueAtTime(initialGain, now);
     if (this.externalDestNode) {
       masterGain.connect(this.externalDestNode);
     } else {
@@ -497,117 +671,247 @@ export class AudioStudioRuntime {
     }
     if (this.recordDest) masterGain.connect(this.recordDest);
 
+    const reverb = this.getOrCreateReverb(ctx);
+    const wetGain = ctx.createGain();
+    wetGain.gain.setValueAtTime(isMusicRole ? 0.42 : 0.25, now);
+    wetGain.connect(reverb);
+    reverb.connect(masterGain);
+
+    const dryGain = ctx.createGain();
+    dryGain.gain.setValueAtTime(isMusicRole ? 0.7 : 0.85, now);
+    dryGain.connect(masterGain);
+
     const stoppers: Array<() => void> = [];
-    const instanceId = `proc_${assetId}_${Date.now()}`;
+    const instanceId = `proc_${assetId}_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`;
 
-    const schedulePattern = (startTime: number) => {
-      if (assetId === 'noub_whoosh_sfx') {
-        const buf = ctx.createBuffer(1, Math.floor(ctx.sampleRate * 0.9), ctx.sampleRate);
-        const d = buf.getChannelData(0);
-        for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * Math.sin((i / d.length) * Math.PI);
-        const src = ctx.createBufferSource();
-        src.buffer = buf;
-        const filter = ctx.createBiquadFilter();
-        filter.type = 'bandpass';
-        filter.frequency.setValueAtTime(280, startTime);
-        filter.frequency.exponentialRampToValueAtTime(2200, startTime + 0.45);
-        filter.frequency.exponentialRampToValueAtTime(320, startTime + 0.9);
-        filter.Q.value = 1.4;
-        src.connect(filter).connect(masterGain);
-        src.start(startTime);
-        stoppers.push(() => { try { src.stop(); } catch { /* noop */ } });
-        return;
+    // 1. Soft SFX & Transitions (low-passed, never screechy or loud)
+    if (assetId === 'noub_whoosh_sfx') {
+      const buf = ctx.createBuffer(1, Math.floor(ctx.sampleRate * 0.75), ctx.sampleRate);
+      const d = buf.getChannelData(0);
+      let prev = 0;
+      for (let i = 0; i < d.length; i++) {
+        const white = Math.random() * 2 - 1;
+        prev = prev * 0.85 + white * 0.15;
+        d[i] = prev * Math.sin((i / d.length) * Math.PI) * 0.45;
       }
+      const src = ctx.createBufferSource();
+      src.buffer = buf;
+      const filter = ctx.createBiquadFilter();
+      filter.type = 'lowpass';
+      filter.frequency.setValueAtTime(220, now);
+      filter.frequency.exponentialRampToValueAtTime(720, now + 0.35);
+      filter.frequency.exponentialRampToValueAtTime(180, now + 0.74);
+      src.connect(filter).connect(masterGain);
+      src.start(now);
+      stoppers.push(() => {
+        try {
+          src.stop();
+        } catch {
+          // noop
+        }
+      });
+    } else if (assetId === 'noub_info_pop_sfx') {
+      this.playWarmAcousticNote(ctx, dryGain, wetGain, 523.25, now, 0.24, 0.18, 'soft_rhodes', stoppers);
+      this.playWarmAcousticNote(ctx, dryGain, wetGain, 659.25, now + 0.045, 0.26, 0.12, 'soft_rhodes', stoppers);
+    } else if (assetId === 'noub_dramatic_hit') {
+      this.playWarmAcousticNote(ctx, dryGain, wetGain, 82.41, now, 1.4, 0.26, 'warm_cello', stoppers);
+      this.playWarmAcousticNote(ctx, dryGain, wetGain, 164.81, now + 0.04, 1.2, 0.12, 'felt_piano', stoppers);
+    } else if (assetId === 'noub_ad_sting' || assetId === 'noub_reveal_chime') {
+      const notes =
+        assetId === 'noub_ad_sting' ? [261.63, 329.63, 392.0, 493.88] : [329.63, 392.0, 493.88, 659.25];
+      notes.forEach((f, idx) => {
+        this.playWarmAcousticNote(
+          ctx,
+          dryGain,
+          wetGain,
+          f,
+          now + idx * 0.12,
+          1.45,
+          0.16,
+          'oriental_harp',
+          stoppers,
+        );
+      });
+    } else if (assetId === 'noub_opening_theme' || assetId === 'noub_closing_theme') {
+      const isClose = assetId === 'noub_closing_theme';
+      const motif = isClose
+        ? [392.0, 349.23, 329.63, 293.66, 261.63]
+        : [261.63, 329.63, 392.0, 440.0, 523.25];
+      const stepDur = isClose ? 0.85 : 0.72;
+      this.playWarmAcousticNote(ctx, dryGain, wetGain, isClose ? 130.81 : 110.0, now, 4.8, 0.16, 'warm_cello', stoppers);
+      motif.forEach((f, idx) => {
+        this.playWarmAcousticNote(
+          ctx,
+          dryGain,
+          wetGain,
+          f,
+          now + idx * stepDur,
+          2.6,
+          0.22,
+          'felt_piano',
+          stoppers,
+        );
+      });
+    } else {
+      // 2. LONG-FORM NON-REPETITIVE EVOLVING AMBIENT MUSIC (120+ seconds without jarring loops)
+      // Distinct 16-bar harmonic & melodic progressions inspired by calm cinematic & Arabic orchestral scores
+      type SectionBar = { bass: number; tones: number[] };
 
-      if (assetId === 'noub_info_pop_sfx') {
-        const osc = ctx.createOscillator();
-        const g = ctx.createGain();
-        osc.type = 'sine';
-        osc.frequency.setValueAtTime(420, startTime);
-        osc.frequency.exponentialRampToValueAtTime(980, startTime + 0.08);
-        g.gain.setValueAtTime(0.001, startTime);
-        g.gain.exponentialRampToValueAtTime(0.32, startTime + 0.02);
-        g.gain.exponentialRampToValueAtTime(0.001, startTime + 0.25);
-        osc.connect(g).connect(masterGain);
-        osc.start(startTime);
-        osc.stop(startTime + 0.28);
-        stoppers.push(() => { try { osc.stop(); } catch { /* noop */ } });
-        return;
-      }
+      const feltPianoBars: SectionBar[] = [
+        // A-Section: Am9 -> Fmaj7 -> Dm9 -> Em7
+        { bass: 110.0, tones: [220.0, 261.63, 329.63, 392.0, 493.88] },
+        { bass: 87.31, tones: [174.61, 220.0, 261.63, 329.63, 440.0] },
+        { bass: 146.83, tones: [220.0, 261.63, 349.23, 392.0, 440.0] },
+        { bass: 164.81, tones: [246.94, 293.66, 329.63, 392.0, 493.88] },
+        // B-Section (higher lyric lift): Fmaj7 -> G6 -> Em7 -> Am9
+        { bass: 174.61, tones: [261.63, 329.63, 440.0, 523.25, 392.0] },
+        { bass: 98.0, tones: [196.0, 246.94, 293.66, 392.0, 440.0] },
+        { bass: 164.81, tones: [246.94, 329.63, 392.0, 493.88, 329.63] },
+        { bass: 110.0, tones: [220.0, 293.66, 329.63, 440.0, 392.0] },
+        // C-Section (reflective resolve): Cmaj9 -> Dm7 -> Gsus4 -> Cmaj7
+        { bass: 130.81, tones: [246.94, 293.66, 329.63, 392.0, 440.0] },
+        { bass: 146.83, tones: [220.0, 261.63, 329.63, 349.23, 440.0] },
+        { bass: 98.0, tones: [196.0, 261.63, 293.66, 392.0, 349.23] },
+        { bass: 130.81, tones: [246.94, 329.63, 392.0, 493.88, 329.63] },
+      ];
 
-      if (assetId === 'noub_dramatic_hit') {
-        const osc = ctx.createOscillator();
-        const g = ctx.createGain();
-        osc.type = 'triangle';
-        osc.frequency.setValueAtTime(110, startTime);
-        osc.frequency.exponentialRampToValueAtTime(36, startTime + 0.75);
-        g.gain.setValueAtTime(0.55, startTime);
-        g.gain.exponentialRampToValueAtTime(0.001, startTime + 1.4);
-        osc.connect(g).connect(masterGain);
-        osc.start(startTime);
-        osc.stop(startTime + 1.5);
-        stoppers.push(() => { try { osc.stop(); } catch { /* noop */ } });
-        return;
-      }
+      // Nahawand-inspired gentle Arabic cinematic strings & harp (calm orchestral score feel)
+      const orientalStringsBars: SectionBar[] = [
+        // D Hijaz / Nahawand soft colors: Dm -> Gm -> EbMaj7 -> A7sus
+        { bass: 146.83, tones: [220.0, 293.66, 349.23, 440.0, 523.25] },
+        { bass: 98.0, tones: [196.0, 233.08, 293.66, 349.23, 440.0] },
+        { bass: 155.56, tones: [233.08, 293.66, 392.0, 466.16, 349.23] },
+        { bass: 110.0, tones: [220.0, 277.18, 329.63, 392.0, 349.23] },
+        // Warm Middle Passage: Bbmaj7 -> C6 -> Fmaj7 -> Gm7
+        { bass: 116.54, tones: [233.08, 293.66, 349.23, 440.0, 392.0] },
+        { bass: 130.81, tones: [220.0, 261.63, 329.63, 392.0, 440.0] },
+        { bass: 87.31, tones: [174.61, 220.0, 261.63, 329.63, 349.23] },
+        { bass: 98.0, tones: [196.0, 233.08, 293.66, 349.23, 293.66] },
+        // Deep Closing Breath: Dm9 -> C -> BbMaj7 -> A4
+        { bass: 146.83, tones: [220.0, 261.63, 329.63, 349.23, 440.0] },
+        { bass: 130.81, tones: [196.0, 261.63, 329.63, 392.0, 329.63] },
+        { bass: 116.54, tones: [233.08, 293.66, 349.23, 440.0, 349.23] },
+        { bass: 110.0, tones: [220.0, 261.63, 329.63, 349.23, 293.66] },
+      ];
 
-      const chordMap: Record<string, number[]> = {
-        noub_opening_theme: [261.63, 329.63, 392.0, 523.25],
-        noub_calm_knowledge_bed: [220.0, 261.63, 329.63, 392.0],
-        noub_story_tension_bed: [196.0, 233.08, 293.66, 349.23],
-        noub_tech_pulse_bed: [246.94, 293.66, 369.99, 440.0],
-        noub_closing_theme: [261.63, 329.63, 392.0, 493.88],
-        noub_ad_sting: [329.63, 392.0, 493.88, 659.25],
-        noub_reveal_chime: [523.25, 659.25, 783.99, 1046.5],
+      // Soft Ambient Rhodes: Em9 -> Cmaj7 -> Am9 -> D6
+      const softRhodesBars: SectionBar[] = [
+        { bass: 82.41, tones: [196.0, 246.94, 293.66, 369.99, 440.0] },
+        { bass: 130.81, tones: [196.0, 246.94, 329.63, 392.0, 493.88] },
+        { bass: 110.0, tones: [220.0, 261.63, 329.63, 392.0, 493.88] },
+        { bass: 146.83, tones: [220.0, 293.66, 369.99, 440.0, 392.0] },
+        { bass: 98.0, tones: [196.0, 246.94, 293.66, 369.99, 440.0] },
+        { bass: 82.41, tones: [196.0, 246.94, 329.63, 369.99, 493.88] },
+        { bass: 130.81, tones: [246.94, 293.66, 329.63, 392.0, 440.0] },
+        { bass: 110.0, tones: [196.0, 246.94, 329.63, 392.0, 329.63] },
+      ];
+
+      const progression =
+        assetId === 'noub_story_tension_bed'
+          ? orientalStringsBars
+          : assetId === 'noub_tech_pulse_bed'
+            ? softRhodesBars
+            : feltPianoBars;
+
+      const voiceMode =
+        assetId === 'noub_story_tension_bed'
+          ? 'oriental_harp'
+          : assetId === 'noub_tech_pulse_bed'
+            ? 'soft_rhodes'
+            : 'felt_piano';
+
+      const barDurationSec =
+        assetId === 'noub_story_tension_bed' ? 4.4 : assetId === 'noub_tech_pulse_bed' ? 3.8 : 4.2;
+
+      let barIndex = 0;
+      let nextBarTime = now + 0.05;
+      let stopped = false;
+
+      const scheduleOneBar = (bIdx: number, barStart: number) => {
+        const bar = progression[bIdx % progression.length];
+        const cycleNum = Math.floor(bIdx / progression.length);
+        // Very warm deep bass foundation breathing once every bar
+        this.playWarmAcousticNote(
+          ctx,
+          dryGain,
+          wetGain,
+          bar.bass,
+          barStart,
+          barDurationSec * 0.96,
+          0.11,
+          'warm_cello',
+          stoppers,
+        );
+
+        // Select 3-4 gentle spaced melody/arpeggio notes per bar — varying motif per cycle so it stays fresh over 120s+
+        const patternSeed = (bIdx * 3 + cycleNum * 5) % 4;
+        const noteOffsets =
+          patternSeed === 0
+            ? [0.0, 0.95, 2.05, 3.05]
+            : patternSeed === 1
+              ? [0.0, 1.35, 2.55]
+              : patternSeed === 2
+                ? [0.15, 1.05, 1.9, 2.95]
+                : [0.0, 1.15, 2.25, 3.2];
+
+        noteOffsets.forEach((offsetFrac, idx) => {
+          const noteTime = barStart + offsetFrac * (barDurationSec / 4.2);
+          const toneIdx = (idx + cycleNum + bIdx) % bar.tones.length;
+          const pitchMult = cycleNum % 2 === 1 && idx === noteOffsets.length - 1 ? 2 : 1;
+          this.playWarmAcousticNote(
+            ctx,
+            dryGain,
+            wetGain,
+            bar.tones[toneIdx] * (pitchMult === 2 && bar.tones[toneIdx] < 360 ? 2 : 1),
+            noteTime,
+            2.9,
+            idx === 0 ? 0.17 : 0.125,
+            voiceMode,
+            stoppers,
+          );
+        });
       };
-      const freqs = chordMap[assetId] ?? [220, 261.63, 329.63];
-      const dur = Math.min(loop ? 8 : asset.durationSec, asset.durationSec);
-      const isPulse = assetId === 'noub_tech_pulse_bed' || assetId === 'noub_opening_theme';
 
-      freqs.forEach((f, idx) => {
-        const osc = ctx.createOscillator();
-        const g = ctx.createGain();
-        const filt = ctx.createBiquadFilter();
-        osc.type = isPulse && idx % 2 === 0 ? 'triangle' : 'sine';
-        osc.frequency.setValueAtTime(f * (idx === 0 && assetId.includes('bed') ? 0.5 : 1), startTime);
-        filt.type = 'lowpass';
-        filt.frequency.value = assetId.includes('bed') ? 950 : 2200;
+      // Schedule first 2 bars immediately cleanly ahead of Web Audio clock
+      scheduleOneBar(barIndex++, nextBarTime);
+      nextBarTime += barDurationSec;
+      scheduleOneBar(barIndex++, nextBarTime);
+      nextBarTime += barDurationSec;
 
-        const peak = assetId.includes('bed') ? 0.08 : 0.14;
-        g.gain.setValueAtTime(0.0001, startTime);
-        g.gain.linearRampToValueAtTime(peak, startTime + Math.min(0.4, dur * 0.15));
-        if (isPulse) {
-          for (let t = 0.5; t < dur - 0.5; t += 0.5) {
-            g.gain.setValueAtTime(peak * 0.55, startTime + t);
-            g.gain.linearRampToValueAtTime(peak, startTime + t + 0.18);
+      const lookaheadTimer = setInterval(() => {
+        if (stopped) return;
+        while (nextBarTime < ctx.currentTime + barDurationSec * 1.4) {
+          scheduleOneBar(barIndex++, nextBarTime);
+          nextBarTime += barDurationSec;
+          if (!loop && barIndex * barDurationSec >= asset.durationSec) {
+            break;
           }
         }
-        g.gain.exponentialRampToValueAtTime(0.0001, startTime + dur);
+      }, 1000);
 
-        osc.connect(filt).connect(g).connect(masterGain);
-        osc.start(startTime + idx * (assetId === 'noub_reveal_chime' || assetId === 'noub_ad_sting' ? 0.11 : 0.03));
-        osc.stop(startTime + dur + 0.15);
-        stoppers.push(() => { try { osc.stop(); } catch { /* noop */ } });
+      stoppers.push(() => {
+        stopped = true;
+        clearInterval(lookaheadTimer);
       });
-    };
-
-    schedulePattern(now);
-    let loopTimer: ReturnType<typeof setInterval> | null = null;
-    if (loop && asset.durationSec >= 2) {
-      loopTimer = setInterval(() => {
-        schedulePattern(ctx.currentTime);
-      }, Math.min(8, asset.durationSec) * 1000);
     }
 
     const stop = () => {
-      if (loopTimer) clearInterval(loopTimer);
       stoppers.forEach((fn) => fn());
-      try { masterGain.disconnect(); } catch { /* noop */ }
+      try {
+        dryGain.disconnect();
+        wetGain.disconnect();
+        masterGain.disconnect();
+      } catch {
+        // noop
+      }
       this.activeSourceNodes.delete(instanceId);
     };
 
     this.activeSourceNodes.set(instanceId, { stop, gainNode: masterGain, baseGain: gain, role });
-    if (!loop) {
-      setTimeout(() => stop(), (asset.durationSec + 0.4) * 1000);
+    if (!loop && !isMusicRole) {
+      setTimeout(() => stop(), (asset.durationSec + 0.6) * 1000);
+    } else if (!loop && isMusicRole) {
+      setTimeout(() => stop(), (asset.durationSec + 1.5) * 1000);
     }
     return { stop };
   }
@@ -676,16 +980,19 @@ export class AudioStudioRuntime {
     }
 
     const normGain = dsp.normalizeEnabled ? computePeakNormalizeGain(audioBuf, 0.9) : 1.0;
+    const isMusicRole = role === 'bg_music' || role === 'intro_outro';
+    const roleVol = isMusicRole ? this.bgVolumeMultiplier : 1.0;
     const finalGainValue = dsp.muted ? 0 : Math.max(0, Math.min(2.5, dsp.gain * normGain));
 
     const gainNode = ctx.createGain();
+    const scaledFinal = finalGainValue * roleVol;
     const startAt = ctx.currentTime + Math.max(0, dsp.offsetSec);
     const playLen = effectiveDuration / Math.max(0.5, Math.min(1.75, dsp.speed));
     gainNode.gain.setValueAtTime(0.0001, startAt);
-    gainNode.gain.linearRampToValueAtTime(finalGainValue, startAt + Math.min(dsp.fadeInSec, playLen * 0.45));
+    gainNode.gain.linearRampToValueAtTime(scaledFinal, startAt + Math.min(dsp.fadeInSec, playLen * 0.45));
     if (!dsp.loop && dsp.fadeOutSec > 0.01) {
       const fadeStart = Math.max(startAt + 0.05, startAt + playLen - Math.min(dsp.fadeOutSec, playLen * 0.45));
-      gainNode.gain.setValueAtTime(finalGainValue, fadeStart);
+      gainNode.gain.setValueAtTime(scaledFinal, fadeStart);
       gainNode.gain.linearRampToValueAtTime(0.0001, startAt + playLen);
     }
 
@@ -716,13 +1023,16 @@ export class AudioStudioRuntime {
 
   /** Smoothly ducks all active background music tracks when speech starts/stops */
   public applyDucking(voiceActive: boolean, ducking: DuckingConfig): void {
+    this.currentDuckVoiceActive = voiceActive;
+    this.currentDuckConfig = ducking;
     const ctx = this.ctx;
     if (!ctx) return;
     const now = ctx.currentTime;
     const rampSec = (voiceActive ? ducking.attackMs : ducking.releaseMs) / 1000;
     this.activeSourceNodes.forEach((entry) => {
       if (entry.role === 'bg_music' || entry.role === 'intro_outro') {
-        const target = computeDuckedMusicGain(entry.baseGain, voiceActive, ducking);
+        const effectiveBase = entry.baseGain * this.bgVolumeMultiplier;
+        const target = computeDuckedMusicGain(effectiveBase, voiceActive, ducking);
         entry.gainNode.gain.cancelScheduledValues(now);
         entry.gainNode.gain.setValueAtTime(entry.gainNode.gain.value, now);
         entry.gainNode.gain.linearRampToValueAtTime(target, now + Math.max(0.04, rampSec));

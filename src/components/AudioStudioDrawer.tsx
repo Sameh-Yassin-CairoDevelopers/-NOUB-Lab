@@ -7,6 +7,7 @@ import {
   Sliders,
   Music,
   Volume2,
+  VolumeX,
   Info,
   Save,
   Upload,
@@ -14,7 +15,6 @@ import {
 import {
   audioStudioRuntime,
   DEFAULT_DSP_SETTINGS,
-  DEFAULT_DUCKING_CONFIG,
   deleteClipBlobFromDb,
   detectSupportedAudioMime,
   detectSupportedVideoExportMime,
@@ -35,6 +35,15 @@ interface AudioStudioDrawerProps {
   onChangeDucking: (next: DuckingConfig) => void;
   bgMusicAssetId: string;
   onSelectBgMusicAsset: (assetId: string) => void;
+  bgMusicEnabled?: boolean;
+  onToggleBgMusic?: (enabled: boolean) => void;
+  onStopAllMusic?: () => void;
+  bgMusicVolume?: number;
+  onChangeBgMusicVolume?: (vol: number) => void;
+  sfxVolume?: number;
+  onChangeSfxVolume?: (vol: number) => void;
+  customBgMusicClipId?: string | null;
+  onSelectCustomBgMusicClip?: (clip: { id: string; name: string } | null) => void;
   onClipsChanged?: (clips: MultiTrackAudioClip[]) => void;
 }
 
@@ -54,6 +63,15 @@ export function AudioStudioDrawer({
   onChangeDucking,
   bgMusicAssetId,
   onSelectBgMusicAsset,
+  bgMusicEnabled = true,
+  onToggleBgMusic,
+  onStopAllMusic,
+  bgMusicVolume = 0.24,
+  onChangeBgMusicVolume,
+  sfxVolume = 0.3,
+  onChangeSfxVolume,
+  customBgMusicClipId = null,
+  onSelectCustomBgMusicClip,
   onClipsChanged,
 }: AudioStudioDrawerProps) {
   const isAr = lang === 'ar';
@@ -228,9 +246,82 @@ export function AudioStudioDrawer({
         </h3>
         <p className="text-[11px] text-slate-400">
           {isAr
-            ? 'تسجيل مايكروفون، معالجة Web Audio DSP، خلط مسارات متعددة + Auto-Ducking، ومكتبة موسيقى أصلية.'
-            : 'Mic recording, Web Audio DSP, multi-track ducking & original procedural library.'}
+            ? 'تحكم كامل بالموسيقى الهادئة أو إيقافها، معالجة Web Audio DSP، واستيراد مقطوعات MP3 خاصة.'
+            : 'Full music on/off & volume control, Web Audio DSP, and custom MP3 import.'}
         </p>
+      </div>
+
+      {/* Master Music & SFX Controls Bar */}
+      <div className="rounded-xl border border-white/10 bg-slate-900/80 p-2.5 space-y-2">
+        <div className="flex items-center justify-between gap-2">
+          <button
+            type="button"
+            onClick={() => onToggleBgMusic?.(!bgMusicEnabled)}
+            className={`flex-1 py-1.5 px-2.5 rounded-lg text-[11px] font-bold flex items-center justify-center gap-1.5 border ${
+              bgMusicEnabled
+                ? 'bg-emerald-500/15 border-emerald-400/60 text-emerald-200'
+                : 'bg-slate-950 border-slate-700 text-slate-400'
+            }`}
+          >
+            {bgMusicEnabled ? <Volume2 className="h-3.5 w-3.5" /> : <VolumeX className="h-3.5 w-3.5" />}
+            <span>
+              {bgMusicEnabled
+                ? isAr
+                  ? 'الموسيقى الخلفية: مفعّلة'
+                  : 'BG Music: ON'
+                : isAr
+                  ? 'الموسيقى الخلفية: موقوفة'
+                  : 'BG Music: OFF'}
+            </span>
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              activeStopRef.current?.();
+              setPlayingAssetId(null);
+              onStopAllMusic?.();
+            }}
+            className="rounded-lg border border-rose-500/40 bg-rose-950/60 px-2.5 py-1.5 text-[11px] font-bold text-rose-200 hover:bg-rose-900/70"
+          >
+            {isAr ? 'إيقاف كل الصوت' : 'Stop All'}
+          </button>
+        </div>
+
+        <div className="grid grid-cols-2 gap-2 text-[10px]">
+          <label className="text-slate-300">
+            <div className="flex justify-between mb-0.5">
+              <span>{isAr ? 'صوت الموسيقى' : 'Music Vol'}</span>
+              <span className="tabular-nums text-sky-300 font-bold">
+                {bgMusicEnabled ? `${Math.round(bgMusicVolume * 100)}%` : '0%'}
+              </span>
+            </div>
+            <input
+              type="range"
+              min={0}
+              max={1}
+              step={0.02}
+              disabled={!bgMusicEnabled}
+              value={bgMusicVolume}
+              onChange={(e) => onChangeBgMusicVolume?.(Number(e.target.value))}
+              className="w-full accent-sky-400 disabled:opacity-40"
+            />
+          </label>
+          <label className="text-slate-300">
+            <div className="flex justify-between mb-0.5">
+              <span>{isAr ? 'صوت المؤثرات' : 'SFX Vol'}</span>
+              <span className="tabular-nums text-amber-300 font-bold">{Math.round(sfxVolume * 100)}%</span>
+            </div>
+            <input
+              type="range"
+              min={0}
+              max={1}
+              step={0.02}
+              value={sfxVolume}
+              onChange={(e) => onChangeSfxVolume?.(Number(e.target.value))}
+              className="w-full accent-amber-400"
+            />
+          </label>
+        </div>
       </div>
 
       {/* Sub-tabs */}
@@ -394,6 +485,33 @@ export function AudioStudioDrawer({
                     </div>
                   </div>
                   <div className="flex items-center gap-1">
+                    {onSelectCustomBgMusicClip && (
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          if (customBgMusicClipId === c.id) {
+                            onSelectCustomBgMusicClip(null);
+                          } else {
+                            onSelectCustomBgMusicClip({ id: c.id, name: c.name });
+                          }
+                        }}
+                        className={`rounded px-2 py-1 text-[10px] font-bold ${
+                          customBgMusicClipId === c.id
+                            ? 'bg-amber-500 text-slate-950'
+                            : 'bg-slate-800 text-sky-300 hover:bg-slate-700'
+                        }`}
+                        title={isAr ? 'استخدام كخلفية موسيقية للحلقة' : 'Use as episode background music'}
+                      >
+                        {customBgMusicClipId === c.id
+                          ? isAr
+                            ? 'خلفية نشطة'
+                            : 'Active BG'
+                          : isAr
+                            ? 'كخلفية'
+                            : 'Use BG'}
+                      </button>
+                    )}
                     <button
                       type="button"
                       onClick={(e) => { e.stopPropagation(); void handlePlayClip(c); }}

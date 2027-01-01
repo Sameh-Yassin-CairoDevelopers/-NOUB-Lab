@@ -96,6 +96,7 @@ export interface BroadcastViewportProps {
   customCameraPose?: CustomCameraPose | null;
   activeGraphicCue?: GraphicCue | null;
   dialogueCaption?: DialogueCaptionState | null;
+  hideLowerThirdDuringCaptions?: boolean;
   customOutroTitle?: string | null;
   exportQuality?: ExportQuality;
   overlay: BroadcastOverlayState;
@@ -260,10 +261,12 @@ function drawDialogueCaptionOnCanvas(
   overlay: BroadcastOverlayState,
   accentHex: string,
   lang: LangId,
+  suppressLowerThird = true,
 ) {
   if (!caption || !caption.text.trim()) return;
   const tickerH = overlay.showTicker ? 42 : 0;
-  const lowerThirdSpace = overlay.showLowerThird || overlay.showSponsor ? 128 : 26;
+  const hasVisibleLowerBanner = (overlay.showLowerThird || overlay.showSponsor) && !suppressLowerThird;
+  const lowerThirdSpace = hasVisibleLowerBanner ? 128 : 22;
   const boxW = Math.min(w - 110, 960);
   const boxH = 54;
   const bx = (w - boxW) / 2;
@@ -301,6 +304,7 @@ function drawBroadcastHudOnCanvas(
   lambadaX5Img: HTMLImageElement | null,
   activeGraphicCue?: GraphicCue | null,
   dialogueCaption?: DialogueCaptionState | null,
+  hideLowerThirdDuringCaptions = true,
 ) {
   // Channel bug (top-end)
   if (overlay.showChannelBug) {
@@ -328,15 +332,27 @@ function drawBroadcastHudOnCanvas(
     }
   }
 
+  const hasActiveCaption = Boolean(dialogueCaption && dialogueCaption.text.trim());
+  const suppressLowerThird = hideLowerThirdDuringCaptions && hasActiveCaption;
+
   drawGraphicCueOnCanvas(ctx, w, h, activeGraphicCue, show.accentHex, lang, elapsedSec);
-  drawDialogueCaptionOnCanvas(ctx, w, h, dialogueCaption, overlay, show.accentHex, lang);
+  drawDialogueCaptionOnCanvas(
+    ctx,
+    w,
+    h,
+    dialogueCaption,
+    overlay,
+    show.accentHex,
+    lang,
+    suppressLowerThird,
+  );
 
   const tickerH = overlay.showTicker ? 42 : 0;
   const hasHeadline =
     overlay.showLowerThird && Boolean(overlay.lowerThirdTitle || overlay.lowerThirdSubtitle);
 
-  // Unified Bottom Lower-Third Broadcast Headline + Alternating Sponsor (4B <-> Lambada)
-  if (hasHeadline || overlay.showSponsor) {
+  // Unified Bottom Lower-Third Broadcast Headline + Alternating Sponsor (hidden during captions when requested)
+  if ((hasHeadline || overlay.showSponsor) && !suppressLowerThird) {
     const padX = 42;
     const sponsorBlockW = overlay.showSponsor ? 286 : 0;
     const headlineBlockW = hasHeadline ? Math.min(w - padX * 2 - sponsorBlockW - 24, 790) : 0;
@@ -780,6 +796,7 @@ export const BroadcastViewport = React.forwardRef<BroadcastViewportHandle, Broad
       customCameraPose = null,
       activeGraphicCue = null,
       dialogueCaption = null,
+      hideLowerThirdDuringCaptions = true,
       customOutroTitle = null,
       exportQuality = '720p',
       overlay,
@@ -884,6 +901,7 @@ export const BroadcastViewport = React.forwardRef<BroadcastViewportHandle, Broad
       customCameraPose,
       activeGraphicCue,
       dialogueCaption,
+      hideLowerThirdDuringCaptions,
       customOutroTitle,
       exportQuality,
       comparisonMode,
@@ -909,6 +927,7 @@ export const BroadcastViewport = React.forwardRef<BroadcastViewportHandle, Broad
       customCameraPose,
       activeGraphicCue,
       dialogueCaption,
+      hideLowerThirdDuringCaptions,
       customOutroTitle,
       exportQuality,
       comparisonMode,
@@ -1240,6 +1259,7 @@ export const BroadcastViewport = React.forwardRef<BroadcastViewportHandle, Broad
               lambadaX5ImgRef.current,
               stateRef.current.activeGraphicCue,
               stateRef.current.dialogueCaption,
+              stateRef.current.hideLowerThirdDuringCaptions,
             );
             if (stateRef.current.activeBreak && stateRef.current.activeBreak.type !== 'none') {
               drawBreakOverlayOnCanvas(
@@ -1824,6 +1844,8 @@ export const BroadcastViewport = React.forwardRef<BroadcastViewportHandle, Broad
     const isLambadaHud = activeSponsorKind === 'lambada';
     const hasHeadlineBanner =
       overlay.showLowerThird && Boolean(overlay.lowerThirdTitle || overlay.lowerThirdSubtitle);
+    const hasActiveCaption = Boolean(dialogueCaption && dialogueCaption.text.trim());
+    const suppressLowerThird = hideLowerThirdDuringCaptions && hasActiveCaption;
 
     return (
       <div className="relative w-full h-full overflow-hidden bg-[#060d18]">
@@ -1889,8 +1911,8 @@ export const BroadcastViewport = React.forwardRef<BroadcastViewportHandle, Broad
           </div>
         )}
 
-        {/* Unified On-Air Bottom Lower-Third Banner + Alternating Sponsor (4B <-> Lambada) */}
-        {!comparisonMode && (hasHeadlineBanner || overlay.showSponsor) && (
+        {/* Unified On-Air Bottom Lower-Third Banner + Alternating Sponsor (auto-hidden during captions) */}
+        {!comparisonMode && !suppressLowerThird && (hasHeadlineBanner || overlay.showSponsor) && (
           <div
             className="pointer-events-none absolute z-10 max-w-[min(860px,calc(100vw-136px))] transition-all duration-300"
             style={{
@@ -2005,17 +2027,17 @@ export const BroadcastViewport = React.forwardRef<BroadcastViewportHandle, Broad
         )}
 
         {/* Synchronized Dialogue Caption Bar (matches WebM baked captions) */}
-        {!comparisonMode && dialogueCaption && dialogueCaption.text.trim() && (
+        {!comparisonMode && hasActiveCaption && dialogueCaption && (
           <div
-            className="pointer-events-none fixed left-1/2 -translate-x-1/2 z-15 w-[min(780px,calc(100vw-160px))] rounded-lg bg-[#040a14]/92 border px-4 py-2 text-center shadow-2xl"
+            className="pointer-events-none fixed left-1/2 -translate-x-1/2 z-15 w-[min(780px,calc(100vw-160px))] rounded-lg bg-[#040a14]/92 border px-4 py-2 text-center shadow-2xl transition-all duration-200"
             style={{
               bottom: overlay.showTicker
-                ? hasHeadlineBanner || overlay.showSponsor
+                ? !suppressLowerThird && (hasHeadlineBanner || overlay.showSponsor)
                   ? '146px'
-                  : '46px'
-                : hasHeadlineBanner || overlay.showSponsor
+                  : '44px'
+                : !suppressLowerThird && (hasHeadlineBanner || overlay.showSponsor)
                   ? '118px'
-                  : '20px',
+                  : '18px',
               borderColor: show.accentHex,
             }}
           >

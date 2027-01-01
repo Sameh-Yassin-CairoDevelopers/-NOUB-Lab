@@ -52,9 +52,14 @@ import {
 import type { CameraDirectionMode, CameraLibraryShot } from './studio/cameraLibrary';
 import {
   audioStudioRuntime,
+  DEFAULT_DSP_SETTINGS,
   DEFAULT_DUCKING_CONFIG,
   loadClipBlobFromDb,
+  loadSavedAudioClipsMeta,
+  saveAudioClipsMeta,
+  saveClipBlobToDb,
   type DuckingConfig,
+  type MultiTrackAudioClip,
 } from './studio/audioStudio';
 import {
   loadBrandKits,
@@ -297,6 +302,27 @@ export function App() {
   const [activePerfState, setActivePerfState] = useState<PerformanceStateId>('explain');
   const [ducking, setDucking] = useState<DuckingConfig>({ ...DEFAULT_DUCKING_CONFIG });
   const [bgMusicAssetId, setBgMusicAssetId] = useState<string>('noub_calm_knowledge_bed');
+  const [bgMusicEnabled, setBgMusicEnabled] = useState<boolean>(true);
+  const [bgMusicVolume, setBgMusicVolume] = useState<number>(0.24);
+  const [sfxVolume, setSfxVolume] = useState<number>(0.3);
+  const [customBgMusicClip, setCustomBgMusicClip] = useState<{ id: string; name: string } | null>(null);
+  const [hideLowerThirdDuringCaptions, setHideLowerThirdDuringCaptions] = useState<boolean>(true);
+
+  const bgMusicEnabledRef = useRef(bgMusicEnabled);
+  bgMusicEnabledRef.current = bgMusicEnabled;
+  const customBgMusicClipRef = useRef(customBgMusicClip);
+  customBgMusicClipRef.current = customBgMusicClip;
+  const bgMusicAssetIdRef = useRef(bgMusicAssetId);
+  bgMusicAssetIdRef.current = bgMusicAssetId;
+
+  useEffect(() => {
+    audioStudioRuntime.setBgMusicVolume(bgMusicEnabled ? bgMusicVolume : 0);
+  }, [bgMusicEnabled, bgMusicVolume]);
+
+  useEffect(() => {
+    audioStudioRuntime.setSfxVolume(sfxVolume);
+  }, [sfxVolume]);
+
   const [brandKits, setBrandKits] = useState<AdvertiserBrandKit[]>(() => loadBrandKits());
   const [activeBrandAd, setActiveBrandAd] = useState<{ kit: AdvertiserBrandKit; templateId: AdTemplateId } | null>(null);
   const [framingOverlay, setFramingOverlay] = useState<'none' | 'split_screen' | 'presenter_gfx' | 'product_spotlight'>('none');
@@ -595,6 +621,137 @@ export function App() {
     }
   }, []);
 
+  const startEpisodeBgMusic = useCallback(
+    async (assetIdOverride?: string, includeOpening = false) => {
+      audioStudioRuntime.stopCategory('all_music');
+      if (!bgMusicEnabledRef.current) return;
+      ensureAudioMixerConnected();
+      if (includeOpening) {
+        audioStudioRuntime.playProceduralAsset('noub_opening_theme', 0.48, false, 'intro_outro');
+      }
+      const custom = customBgMusicClipRef.current;
+      if (custom) {
+        const blob = await loadClipBlobFromDb(custom.id);
+        if (blob && bgMusicEnabledRef.current) {
+          await audioStudioRuntime.playBlobWithDsp(
+            blob,
+            { ...DEFAULT_DSP_SETTINGS, loop: true, gain: 0.78 },
+            'bg_music',
+          );
+          return;
+        }
+      }
+      if (!bgMusicEnabledRef.current) return;
+      audioStudioRuntime.playProceduralAsset(
+        assetIdOverride ?? bgMusicAssetIdRef.current,
+        0.65,
+        true,
+        'bg_music',
+      );
+    },
+    [ensureAudioMixerConnected],
+  );
+
+  const handleToggleBgMusic = useCallback(
+    (enabled: boolean) => {
+      setBgMusicEnabled(enabled);
+      bgMusicEnabledRef.current = enabled;
+      if (!enabled) {
+        audioStudioRuntime.stopCategory('all_music');
+        notify(isAr ? 'تم إيقاف الموسيقى الخلفية تماماً' : 'Background music turned OFF');
+      } else {
+        audioStudioRuntime.setBgMusicVolume(bgMusicVolume);
+        if (isPlaying) {
+          void startEpisodeBgMusic(bgMusicAssetIdRef.current, false);
+        }
+        notify(isAr ? 'تم تفعيل الموسيقى الخلفية الهادئة' : 'Background music turned ON');
+      }
+    },
+    [bgMusicVolume, isAr, isPlaying, notify, startEpisodeBgMusic],
+  );
+
+  const handleStopAllMusic = useCallback(() => {
+    setBgMusicEnabled(false);
+    bgMusicEnabledRef.current = false;
+    audioStudioRuntime.stopCategory('all_music');
+    audioStudioRuntime.stopCategory('sfx');
+    audioStudioRuntime.stopCategory('transition_sfx');
+    notify(isAr ? 'تم إيقاف الموسيقى والأصوات الخلفية فوراً' : 'Stopped all background audio');
+  }, [isAr, notify]);
+
+  const handleSelectBgMusicAssetLive = useCallback(
+    (assetId: string) => {
+      setBgMusicAssetId(assetId);
+      bgMusicAssetIdRef.current = assetId;
+      setCustomBgMusicClip(null);
+      customBgMusicClipRef.current = null;
+      if (isPlaying && bgMusicEnabledRef.current) {
+        void startEpisodeBgMusic(assetId, false);
+      }
+    },
+    [isPlaying, startEpisodeBgMusic],
+  );
+
+  const handleSelectCustomBgMusicClip = useCallback(
+    (clip: { id: string; name: string } | null) => {
+      setCustomBgMusicClip(clip);
+      customBgMusicClipRef.current = clip;
+      if (clip) {
+        setBgMusicEnabled(true);
+        bgMusicEnabledRef.current = true;
+        if (isPlaying) {
+          void startEpisodeBgMusic(undefined, false);
+        }
+        notify(isAr ? `تم اختيار «${clip.name}» كموسيقى خلفية` : `Selected "${clip.name}" as BG music`);
+      } else if (isPlaying && bgMusicEnabledRef.current) {
+        void startEpisodeBgMusic(bgMusicAssetIdRef.current, false);
+      }
+    },
+    [isAr, isPlaying, notify, startEpisodeBgMusic],
+  );
+
+  const handleImportCustomBgMusic = useCallback(
+    async (file: File) => {
+      try {
+        broadcastAudio.unlockSpeech();
+        const id = `bg_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+        let durationSec = 60;
+        try {
+          const ctx = audioStudioRuntime.getContext();
+          const decoded = await ctx.decodeAudioData((await file.arrayBuffer()).slice(0));
+          durationSec = Number(decoded.duration.toFixed(2));
+        } catch {
+          // keep safe fallback
+        }
+        await saveClipBlobToDb(id, file);
+        const name = file.name.replace(/\.[^.]+$/, '');
+        const newClip: MultiTrackAudioClip = {
+          id,
+          name,
+          role: 'bg_music',
+          sourceType: 'uploaded_file',
+          mimeType: file.type || 'audio/mpeg',
+          durationSec,
+          dsp: { ...DEFAULT_DSP_SETTINGS, loop: true, gain: 0.78, trimEndSec: durationSec },
+          createdAt: new Date().toISOString(),
+        };
+        const nextList = [newClip, ...loadSavedAudioClipsMeta()];
+        saveAudioClipsMeta(nextList);
+        setCustomBgMusicClip({ id, name });
+        customBgMusicClipRef.current = { id, name };
+        setBgMusicEnabled(true);
+        bgMusicEnabledRef.current = true;
+        if (isPlaying) {
+          void startEpisodeBgMusic(undefined, false);
+        }
+        notify(isAr ? `تم رفع وتفعيل «${name}» كخلفية موسيقية` : `Loaded custom track "${name}"`);
+      } catch {
+        notify(isAr ? 'تعذر استيراد ملف الموسيقى' : 'Failed to import audio track');
+      }
+    },
+    [isAr, isPlaying, notify, startEpisodeBgMusic],
+  );
+
   const dialogueCaption = useMemo(() => {
     if (!isPlaying || !activeBeat || activeBreak) return null;
     if (activeDemoId === null && !isVocalizing) return null;
@@ -620,10 +777,12 @@ export function App() {
     }
     if (lastCueSoundIdRef.current !== activeGraphicCue.id) {
       lastCueSoundIdRef.current = activeGraphicCue.id;
-      ensureAudioMixerConnected();
-      audioStudioRuntime.playProceduralAsset('noub_info_pop_sfx', 0.42, false, 'sfx');
+      if (sfxVolume > 0.01) {
+        ensureAudioMixerConnected();
+        audioStudioRuntime.playProceduralAsset('noub_info_pop_sfx', 0.42, false, 'sfx');
+      }
     }
-  }, [isPlaying, activeGraphicCue, ensureAudioMixerConnected]);
+  }, [isPlaying, activeGraphicCue, ensureAudioMixerConnected, sfxVolume]);
 
   // Compute flat pointer to next beat (for gapless prefetch & stepping)
   const getNextPointer = useCallback(
@@ -682,12 +841,18 @@ export function App() {
       const preset = BREAK_BUMPER_PRESETS.find((b) => b.id === type);
       const durMs = Math.max(1200, (durationSec || preset?.defaultDurationSec || 4.0) * 1000);
       if (type === 'ad_4b' || type === 'ad_lambada') {
-        audioStudioRuntime.playProceduralAsset('noub_whoosh_sfx', 0.55, false, 'transition_sfx');
-        audioStudioRuntime.playProceduralAsset('noub_ad_sting', 0.58, false, 'sfx');
+        if (sfxVolume > 0.01) {
+          audioStudioRuntime.playProceduralAsset('noub_whoosh_sfx', 0.48, false, 'transition_sfx');
+          audioStudioRuntime.playProceduralAsset('noub_ad_sting', 0.5, false, 'sfx');
+        }
       } else if (type === 'show_outro') {
-        broadcastAudio.playOutroChime();
-        audioStudioRuntime.playProceduralAsset('noub_closing_theme', 0.52, false, 'intro_outro');
-      } else if (speechEnabled) {
+        if (sfxVolume > 0.01) {
+          broadcastAudio.playOutroChime();
+        }
+        if (bgMusicEnabledRef.current) {
+          audioStudioRuntime.playProceduralAsset('noub_closing_theme', 0.5, false, 'intro_outro');
+        }
+      } else if (speechEnabled && sfxVolume > 0.01) {
         broadcastAudio.playIntroChime();
       }
 
@@ -701,15 +866,15 @@ export function App() {
         } else {
           breakRafRef.current = null;
           setActiveBreak(null);
-          if (type === 'ad_4b' || type === 'ad_lambada') {
-            audioStudioRuntime.playProceduralAsset('noub_whoosh_sfx', 0.48, false, 'transition_sfx');
+          if ((type === 'ad_4b' || type === 'ad_lambada') && sfxVolume > 0.01) {
+            audioStudioRuntime.playProceduralAsset('noub_whoosh_sfx', 0.42, false, 'transition_sfx');
           }
           onDone();
         }
       };
       breakRafRef.current = requestAnimationFrame(step);
     },
-    [speechEnabled, ducking, ensureAudioMixerConnected],
+    [speechEnabled, ducking, ensureAudioMixerConnected, sfxVolume],
   );
 
   const triggerCamera = useCallback((shot: CameraShotId, motion: CameraMotionId) => {
@@ -993,20 +1158,29 @@ export function App() {
         autoStopRecordOnEndRef.current = false;
       }
     }
-    if (introChime && speechEnabled) {
+    if (introChime && speechEnabled && sfxVolume > 0.01) {
       broadcastAudio.playIntroChime();
     }
-    window.setTimeout(() => setIsPlaying(true), introChime && speechEnabled ? 420 : 40);
-  }, [isRecording, recordWithMic, introChime, speechEnabled]);
+    window.setTimeout(() => {
+      void startEpisodeBgMusic(bgMusicAssetIdRef.current, true);
+      setIsPlaying(true);
+    }, introChime && speechEnabled ? 420 : 40);
+  }, [isRecording, recordWithMic, introChime, speechEnabled, sfxVolume, startEpisodeBgMusic]);
 
   const handleTogglePlayPause = useCallback(() => {
     broadcastAudio.unlockSpeech();
     setActiveBreak(null);
-    if (!isPlaying && introChime && speechEnabled && activeSegIdx === 0 && activeBeatIdx === 0) {
-      broadcastAudio.playIntroChime();
+    if (isPlaying) {
+      audioStudioRuntime.stopCategory('all_music');
+      setIsPlaying(false);
+    } else {
+      if (introChime && speechEnabled && sfxVolume > 0.01 && activeSegIdx === 0 && activeBeatIdx === 0) {
+        broadcastAudio.playIntroChime();
+      }
+      void startEpisodeBgMusic(bgMusicAssetIdRef.current, activeSegIdx === 0 && activeBeatIdx === 0);
+      setIsPlaying(true);
     }
-    setIsPlaying((p) => !p);
-  }, [isPlaying, introChime, speechEnabled, activeSegIdx, activeBeatIdx]);
+  }, [isPlaying, introChime, speechEnabled, sfxVolume, activeSegIdx, activeBeatIdx, startEpisodeBgMusic]);
 
   const handleTriggerManualBreak = useCallback(
     (type: BreakBumperType) => {
@@ -1201,13 +1375,12 @@ export function App() {
       applyDemoSpecToStage(demo);
       setActiveDrawer(null);
       window.setTimeout(() => {
-        audioStudioRuntime.playProceduralAsset('noub_opening_theme', 0.45, false, 'intro_outro');
-        audioStudioRuntime.playProceduralAsset(demo.bgMusicAssetId, 0.34, true, 'bg_music');
+        void startEpisodeBgMusic(demo.bgMusicAssetId, true);
         setIsPlaying(true);
       }, 420);
       notify(isAr ? `بدء العرض الحي: ${demo.titleAr}` : `Playing live demo: ${demo.titleEn}`);
     },
-    [applyDemoSpecToStage, ensureAudioMixerConnected, isAr, notify],
+    [applyDemoSpecToStage, ensureAudioMixerConnected, isAr, notify, startEpisodeBgMusic],
   );
 
   const handleRenderDemoToVault = useCallback(
@@ -1246,13 +1419,12 @@ export function App() {
             return;
           }
 
-          audioStudioRuntime.playProceduralAsset('noub_opening_theme', 0.45, false, 'intro_outro');
-          audioStudioRuntime.playProceduralAsset(demo.bgMusicAssetId, 0.34, true, 'bg_music');
+          void startEpisodeBgMusic(demo.bgMusicAssetId, true);
           setIsPlaying(true);
         }, 550);
       });
     },
-    [applyDemoSpecToStage, ensureAudioMixerConnected, isAr, notify],
+    [applyDemoSpecToStage, ensureAudioMixerConnected, isAr, notify, startEpisodeBgMusic],
   );
 
   const handleRenderAllDemosSequentially = useCallback(async () => {
@@ -2195,6 +2367,7 @@ export function App() {
         customCameraPose={customCameraPose}
         activeGraphicCue={activeGraphicCue}
         dialogueCaption={dialogueCaption}
+        hideLowerThirdDuringCaptions={hideLowerThirdDuringCaptions}
         customOutroTitle={customOutroTitle}
         exportQuality={exportQuality}
         overlay={overlay}
@@ -2534,7 +2707,21 @@ export function App() {
           ducking={ducking}
           onChangeDucking={setDucking}
           bgMusicAssetId={bgMusicAssetId}
-          onSelectBgMusicAsset={setBgMusicAssetId}
+          onSelectBgMusicAsset={handleSelectBgMusicAssetLive}
+          bgMusicEnabled={bgMusicEnabled}
+          onToggleBgMusic={handleToggleBgMusic}
+          onStopAllMusic={handleStopAllMusic}
+          bgMusicVolume={bgMusicVolume}
+          onChangeBgMusicVolume={setBgMusicVolume}
+          sfxVolume={sfxVolume}
+          onChangeSfxVolume={setSfxVolume}
+          customBgMusicClip={customBgMusicClip}
+          onImportCustomBgMusic={(f) => {
+            void handleImportCustomBgMusic(f);
+          }}
+          onSelectCustomBgMusicClip={handleSelectCustomBgMusicClip}
+          hideLowerThirdDuringCaptions={hideLowerThirdDuringCaptions}
+          onToggleHideLowerThirdDuringCaptions={setHideLowerThirdDuringCaptions}
           brandKits={brandKits}
           onChangeBrandKits={handleChangeBrandKits}
           onPreviewBrandAd={handlePreviewBrandAd}

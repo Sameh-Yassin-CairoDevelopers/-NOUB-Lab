@@ -104,19 +104,24 @@ class BroadcastAudioEngine {
       const ctx = this.ensureContext();
       if (!ctx || !this.masterGain) return;
       const now = ctx.currentTime;
-      const freqs = [392.0, 493.88, 587.33, 783.99];
+      const lpf = ctx.createBiquadFilter();
+      lpf.type = 'lowpass';
+      lpf.frequency.value = 1150;
+      lpf.connect(this.masterGain);
+
+      const freqs = [261.63, 329.63, 392.0, 523.25];
       freqs.forEach((f, i) => {
         const osc = ctx.createOscillator();
         const gain = ctx.createGain();
-        osc.type = i === 0 ? 'triangle' : 'sine';
-        osc.frequency.setValueAtTime(f, now + i * 0.09);
-        gain.gain.setValueAtTime(0.0001, now + i * 0.09);
-        gain.gain.linearRampToValueAtTime(0.11, now + i * 0.09 + 0.05);
-        gain.gain.exponentialRampToValueAtTime(0.0001, now + i * 0.09 + 1.25);
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(f, now + i * 0.14);
+        gain.gain.setValueAtTime(0.0001, now + i * 0.14);
+        gain.gain.linearRampToValueAtTime(0.048, now + i * 0.14 + 0.08);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + i * 0.14 + 1.65);
         osc.connect(gain);
-        gain.connect(this.masterGain!);
-        osc.start(now + i * 0.09);
-        osc.stop(now + i * 0.09 + 1.35);
+        gain.connect(lpf);
+        osc.start(now + i * 0.14);
+        osc.stop(now + i * 0.14 + 1.75);
       });
     } catch {
       // ignore
@@ -306,25 +311,30 @@ class BroadcastAudioEngine {
     }
   }
 
-  /** Plays a soft upscale studio chime sting routed into both speakers and recorder */
+  /** Plays a soft warm felt-bell chime sting routed into both speakers and recorder */
   playIntroChime(): void {
     try {
       const ctx = this.ensureContext();
       if (!ctx || !this.masterGain) return;
       const now = ctx.currentTime;
-      const freqs = [392.0, 493.88, 587.33]; // G4 B4 D5 bright broadcast triad
+      const lpf = ctx.createBiquadFilter();
+      lpf.type = 'lowpass';
+      lpf.frequency.value = 1200;
+      lpf.connect(this.masterGain);
+
+      const freqs = [293.66, 369.99, 440.0];
       freqs.forEach((f, idx) => {
         const osc = ctx.createOscillator();
         const gain = ctx.createGain();
         osc.type = 'sine';
-        osc.frequency.setValueAtTime(f, now + idx * 0.08);
-        gain.gain.setValueAtTime(0.0001, now + idx * 0.08);
-        gain.gain.exponentialRampToValueAtTime(0.085, now + idx * 0.08 + 0.04);
-        gain.gain.exponentialRampToValueAtTime(0.0001, now + idx * 0.08 + 0.85);
+        osc.frequency.setValueAtTime(f, now + idx * 0.11);
+        gain.gain.setValueAtTime(0.0001, now + idx * 0.11);
+        gain.gain.exponentialRampToValueAtTime(0.042, now + idx * 0.11 + 0.06);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + idx * 0.11 + 1.15);
         osc.connect(gain);
-        gain.connect(this.masterGain!);
-        osc.start(now + idx * 0.08);
-        osc.stop(now + idx * 0.08 + 0.9);
+        gain.connect(lpf);
+        osc.start(now + idx * 0.11);
+        osc.stop(now + idx * 0.11 + 1.25);
       });
     } catch {
       // ignore if audio unavailable
