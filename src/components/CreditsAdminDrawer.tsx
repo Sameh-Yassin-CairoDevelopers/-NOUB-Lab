@@ -86,7 +86,7 @@ export const CreditsDrawer: React.FC<CreditsDrawerProps> = ({
           <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
           <span>
             {isAr
-              ? 'معاينة سياسة الرصيد فقط — قاعدة بيانات Supabase غير متصلة بعد. الخصم الحقيقي والدفتر المحاسبي يتمان حصراً داخل قاعدة البيانات بعد الربط وتسجيل الدخول بـ Google.'
+              ? 'معاينة سياسة الرصيد فقط — قاعدة بيانات Supabase غير متصلة بعد. الخصم الحقيقي والدفتر المحاسبي يتمان حصراً داخل قاعدة البيانات بعد الربط وتسجيل الدخول.'
               : 'Policy preview only — Supabase is not connected yet. Real balance changes execute exclusively inside DB-authoritative RPCs once connected.'}
           </span>
         </div>
@@ -246,7 +246,7 @@ export const CreditsDrawer: React.FC<CreditsDrawerProps> = ({
                 ? 'لا توجد حركات مسجلة بعد.'
                 : 'No transactions recorded yet.'
               : isAr
-                ? 'يظهر السجل الفعلي فور ربط Supabase وتسجيل الدخول بـ Google.'
+                ? 'يظهر السجل الفعلي فور ربط Supabase وتسجيل الدخول.'
                 : 'Live ledger entries appear after connecting Supabase & signing in.'}
           </div>
         ) : (

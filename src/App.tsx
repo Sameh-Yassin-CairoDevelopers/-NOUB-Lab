@@ -57,8 +57,9 @@ import {
   type StudioComponentDef,
 } from './studio/componentLibrary';
 import {
-  signInWithGoogle,
+  signInWithEmail,
   signOut,
+  signUpWithEmail,
   subscribeToAuthState,
   type AuthSnapshot,
 } from './lib/authService';
@@ -238,7 +239,7 @@ export function App() {
   const [creditTransactions, setCreditTransactions] = useState<CreditTransactionItem[]>([]);
   const [creditReservations, setCreditReservations] = useState<CreditReservationItem[]>([]);
 
-  // Subscribe to Google-only Supabase auth state (no-op when Supabase is unconfigured)
+  // Subscribe to Supabase auth state (no-op when Supabase is unconfigured)
   useEffect(() => subscribeToAuthState(setAuthSnapshot), []);
 
   // Load workspace & credit summary lazily when auth state changes
@@ -1042,10 +1043,33 @@ export function App() {
     [activePresetId, authSnapshot.user?.id, isAr, notify],
   );
 
-  const handleSignInGoogle = useCallback(async () => {
-    const { error } = await signInWithGoogle();
-    if (error) notify(error);
-  }, [notify]);
+  const handleSignInEmail = useCallback(
+    async (params: { email: string; password: string }) => {
+      const res = await signInWithEmail(params);
+      if (res.error) notify(res.error);
+      else notify(isAr ? 'تم تسجيل الدخول بنجاح' : 'Signed in successfully');
+      return res;
+    },
+    [isAr, notify],
+  );
+
+  const handleSignUpEmail = useCallback(
+    async (params: { email: string; password: string; fullName?: string }) => {
+      const res = await signUpWithEmail(params);
+      if (res.error) notify(res.error);
+      else if (res.needsEmailConfirm) {
+        notify(
+          isAr
+            ? 'تم إنشاء الحساب — افحص بريدك الإلكتروني لتفعيله'
+            : 'Account created — check your email to confirm',
+        );
+      } else {
+        notify(isAr ? 'تم إنشاء الحساب وتسجيل الدخول بنجاح' : 'Account created & signed in');
+      }
+      return res;
+    },
+    [isAr, notify],
+  );
 
   const handleSignOut = useCallback(async () => {
     const { error } = await signOut();
@@ -1746,7 +1770,8 @@ export function App() {
           onChangeSpaceMode={handleChangeSpaceMode}
           componentLibrary={componentLibrary}
           authSnapshot={authSnapshot}
-          onSignInGoogle={handleSignInGoogle}
+          onSignInEmail={handleSignInEmail}
+          onSignUpEmail={handleSignUpEmail}
           onSignOut={handleSignOut}
           onResetDecor={handleResetDecor}
           comparisonMode={comparisonMode}

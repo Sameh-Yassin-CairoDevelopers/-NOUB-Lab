@@ -169,7 +169,12 @@ export interface StudioSideRailsProps {
   onChangeSpaceMode: (mode: StudioSpaceMode) => void;
   componentLibrary: StudioComponentDef[];
   authSnapshot: AuthSnapshot;
-  onSignInGoogle: () => void;
+  onSignInEmail: (params: { email: string; password: string }) => Promise<{ error: string | null }>;
+  onSignUpEmail: (params: {
+    email: string;
+    password: string;
+    fullName?: string;
+  }) => Promise<{ error: string | null; needsEmailConfirm: boolean }>;
   onSignOut: () => void;
   onResetDecor: () => void;
   comparisonMode: boolean;
@@ -410,7 +415,8 @@ export const StudioSideRails: React.FC<StudioSideRailsProps> = (props) => {
     onChangeSpaceMode,
     componentLibrary,
     authSnapshot,
-    onSignInGoogle,
+    onSignInEmail,
+    onSignUpEmail,
     onSignOut,
     onResetDecor,
     comparisonMode,
@@ -488,6 +494,12 @@ export const StudioSideRails: React.FC<StudioSideRailsProps> = (props) => {
   const [selectedAddZone, setSelectedAddZone] = useState<DecorPlacementZone>('right_front');
   const [selectedBannerBrand, setSelectedBannerBrand] = useState<'4b' | 'lambada' | 'noub'>('noub');
   const [presetNameInput, setPresetNameInput] = useState('');
+  const [authMode, setAuthMode] = useState<'signin' | 'signup'>('signin');
+  const [authEmail, setAuthEmail] = useState('');
+  const [authPassword, setAuthPassword] = useState('');
+  const [authFullName, setAuthFullName] = useState('');
+  const [authBusy, setAuthBusy] = useState(false);
+  const [authFeedback, setAuthFeedback] = useState<{ type: 'error' | 'ok'; text: string } | null>(null);
 
   const filteredComponents =
     selectedCategoryFilter === 'all'
@@ -2811,18 +2823,18 @@ export const StudioSideRails: React.FC<StudioSideRailsProps> = (props) => {
               />
             )}
 
-            {/* ================= TAB: DOCS & GOOGLE-ONLY ACCOUNT ================= */}
+            {/* ================= TAB: DOCS & CLOUD ACCOUNT (EMAIL / PASSWORD) ================= */}
             {activeDrawer === 'docs' && (
               <div className="space-y-3">
-                {/* Google-only Cloud Account Panel (Supabase) */}
-                <div className="p-3 rounded-xl bg-[#0b192c] border border-sky-400/40 space-y-2">
+                {/* Cloud Account Panel (Supabase Email + Password) */}
+                <div className="p-3 rounded-xl bg-[#0b192c] border border-sky-400/40 space-y-2.5">
                   <div className="text-xs font-extrabold text-sky-300">
-                    {isAr ? 'الحساب السحابي (Google فقط)' : 'Cloud Account (Google Only)'}
+                    {isAr ? 'الحساب السحابي (البريد الإلكتروني وكلمة المرور)' : 'Cloud Account (Email & Password)'}
                   </div>
                   {authSnapshot.user ? (
                     <div className="flex items-center justify-between gap-2">
                       <span className="text-[11px] font-bold text-slate-100 truncate">
-                        {authSnapshot.user.email || authSnapshot.user.id}
+                        {authSnapshot.profile?.fullName || authSnapshot.user.email || authSnapshot.user.id}
                       </span>
                       <button
                         type="button"
@@ -2834,15 +2846,144 @@ export const StudioSideRails: React.FC<StudioSideRailsProps> = (props) => {
                       </button>
                     </div>
                   ) : (
-                    <>
+                    <form
+                      className="space-y-2"
+                      onSubmit={async (e) => {
+                        e.preventDefault();
+                        setAuthFeedback(null);
+                        setAuthBusy(true);
+                        try {
+                          if (authMode === 'signup') {
+                            const res = await onSignUpEmail({
+                              email: authEmail,
+                              password: authPassword,
+                              fullName: authFullName,
+                            });
+                            if (res.error) {
+                              setAuthFeedback({ type: 'error', text: res.error });
+                            } else if (res.needsEmailConfirm) {
+                              setAuthFeedback({
+                                type: 'ok',
+                                text: isAr
+                                  ? 'تم إنشاء الحساب! افحص بريدك الإلكتروني لتفعيله ثم سجّل الدخول.'
+                                  : 'Account created! Check your email to confirm, then sign in.',
+                              });
+                            } else {
+                              setAuthFeedback({
+                                type: 'ok',
+                                text: isAr
+                                  ? 'تم إنشاء الحساب وتسجيل الدخول فوراً وإضافة رصيد البداية.'
+                                  : 'Account created and signed in with starter credits.',
+                              });
+                              setAuthPassword('');
+                            }
+                          } else {
+                            const res = await onSignInEmail({
+                              email: authEmail,
+                              password: authPassword,
+                            });
+                            if (res.error) {
+                              setAuthFeedback({ type: 'error', text: res.error });
+                            } else {
+                              setAuthPassword('');
+                            }
+                          }
+                        } finally {
+                          setAuthBusy(false);
+                        }
+                      }}
+                    >
+                      <div className="grid grid-cols-2 gap-1 bg-slate-950/70 p-1 rounded-lg border border-slate-800">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setAuthMode('signin');
+                            setAuthFeedback(null);
+                          }}
+                          className={`py-1.5 rounded-md text-[11px] font-bold ${
+                            authMode === 'signin'
+                              ? 'bg-sky-400 text-slate-950'
+                              : 'text-slate-300 hover:bg-slate-800'
+                          }`}
+                        >
+                          {isAr ? 'تسجيل دخول' : 'Sign In'}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setAuthMode('signup');
+                            setAuthFeedback(null);
+                          }}
+                          className={`py-1.5 rounded-md text-[11px] font-bold ${
+                            authMode === 'signup'
+                              ? 'bg-emerald-400 text-slate-950'
+                              : 'text-slate-300 hover:bg-slate-800'
+                          }`}
+                        >
+                          {isAr ? 'إنشاء حساب' : 'Create Account'}
+                        </button>
+                      </div>
+
+                      {authMode === 'signup' && (
+                        <input
+                          type="text"
+                          value={authFullName}
+                          onChange={(e) => setAuthFullName(e.target.value)}
+                          placeholder={isAr ? 'الاسم الكامل (اختياري)' : 'Full name (optional)'}
+                          className="w-full px-2.5 py-1.5 rounded-lg bg-[#050d18] border border-slate-700 text-xs text-white"
+                        />
+                      )}
+                      <input
+                        type="email"
+                        required
+                        value={authEmail}
+                        onChange={(e) => setAuthEmail(e.target.value)}
+                        placeholder={isAr ? 'البريد الإلكتروني' : 'Email address'}
+                        className="w-full px-2.5 py-1.5 rounded-lg bg-[#050d18] border border-slate-700 text-xs text-white"
+                      />
+                      <input
+                        type="password"
+                        required
+                        minLength={6}
+                        value={authPassword}
+                        onChange={(e) => setAuthPassword(e.target.value)}
+                        placeholder={isAr ? 'كلمة المرور (6 أحرف على الأقل)' : 'Password (min 6 chars)'}
+                        className="w-full px-2.5 py-1.5 rounded-lg bg-[#050d18] border border-slate-700 text-xs text-white"
+                      />
+
                       <button
-                        type="button"
-                        onClick={onSignInGoogle}
-                        className="w-full py-2 rounded-lg bg-white hover:bg-slate-100 text-slate-900 text-xs font-extrabold flex items-center justify-center gap-2 shadow"
+                        type="submit"
+                        disabled={authBusy}
+                        className="w-full py-2 rounded-lg bg-white hover:bg-slate-100 disabled:opacity-60 text-slate-900 text-xs font-extrabold flex items-center justify-center gap-2 shadow"
                       >
                         <LogIn className="w-4 h-4" />
-                        <span>{isAr ? 'تسجيل الدخول عبر Google' : 'Sign in with Google'}</span>
+                        <span>
+                          {authBusy
+                            ? isAr
+                              ? 'جارٍ التنفيذ...'
+                              : 'Working...'
+                            : authMode === 'signup'
+                              ? isAr
+                                ? 'إنشاء حساب جديد'
+                                : 'Create Account'
+                              : isAr
+                                ? 'دخول'
+                                : 'Sign In'}
+                        </span>
                       </button>
+
+                      {authFeedback && (
+                        <div
+                          className={`text-[10px] leading-relaxed p-2 rounded-lg border ${
+                            authFeedback.type === 'error'
+                              ? 'bg-red-950/50 border-red-500/40 text-red-200'
+                              : 'bg-emerald-950/45 border-emerald-500/40 text-emerald-200'
+                          }`}
+                        >
+                          {authFeedback.text}
+                        </div>
+                      )}
+
                       {!authSnapshot.configured && (
                         <div className="text-[10px] text-amber-200/90 leading-relaxed">
                           {isAr
@@ -2850,7 +2991,7 @@ export const StudioSideRails: React.FC<StudioSideRailsProps> = (props) => {
                             : 'Supabase is not connected yet. The studio runs on local browser storage until VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY are configured.'}
                         </div>
                       )}
-                    </>
+                    </form>
                   )}
                 </div>
 

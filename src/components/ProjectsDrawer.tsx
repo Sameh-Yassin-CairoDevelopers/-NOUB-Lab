@@ -180,8 +180,8 @@ export const ProjectsDrawer: React.FC<ProjectsDrawerProps> = ({
               ? 'مزامنة سحابية مفعلة عبر حسابك في Supabase (بيانات معزولة).'
               : 'Synced to your isolated Supabase account.'
             : isAr
-              ? 'حفظ محلي معزول داخل المتصفح لحين ربط Supabase بحساب Google.'
-              : 'Saved locally in browser until Supabase Google sign-in is configured.'}
+              ? 'حفظ محلي معزول داخل المتصفح لحين ربط Supabase وتسجيل الدخول.'
+              : 'Saved locally in browser until Supabase sign-in is configured.'}
         </span>
       </div>
 

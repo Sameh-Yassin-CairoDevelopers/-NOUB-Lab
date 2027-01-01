@@ -218,13 +218,13 @@ const DOC_SECTIONS: DocSection[] = [
   {
     id: 'account',
     icon: <Cloud className="w-4 h-4" />,
-    titleAr: 'الحساب السحابي (Google فقط)',
-    titleEn: 'Cloud Account (Google Sign-In Only)',
+    titleAr: 'الحساب السحابي (البريد الإلكتروني وكلمة المرور)',
+    titleEn: 'Cloud Account (Email & Password)',
     itemsAr: [
-      'عند ربط متغيرات البيئة العامة لمشروع Supabase، يدعم التطبيق تسجيل الدخول عبر Google فقط بدون كلمات مرور أو نماذج تسجيل يدوية، مع عزل كامل لبيانات كل مستخدم.',
+      'عند ربط متغيرات البيئة العامة لمشروع Supabase، يمكن لأي مستخدم إنشاء حساب جديد أو تسجيل الدخول بالبريد الإلكتروني وكلمة المرور مباشرة مع عزل كامل لبياناته، ويُمنح رصيد البداية التجريبي تلقائياً.',
     ],
     itemsEn: [
-      'Once public Supabase environment keys are configured, authentication uses Google OAuth only (no passwords or manual signup) with per-user RLS isolation.',
+      'Once public Supabase keys are configured, users can sign up or sign in with email and password directly with isolated RLS data and automatic trial credit provisioning.',
     ],
   },
 ];

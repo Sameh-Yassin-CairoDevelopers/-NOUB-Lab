@@ -11,10 +11,31 @@ export interface AuthSnapshot {
 }
 
 /**
- * Google-only authentication service backed by Supabase Auth.
- * Intentionally excludes email/password, phone, or manual signup forms.
+ * Email & Password authentication service backed by Supabase Auth.
  * Roles (`owner` | `admin` | `user`) are loaded from `public.profiles` (protected by RLS + trigger).
+ * Works immediately without email confirmation when "Confirm email" is turned OFF in Supabase Auth,
+ * and cleanly informs users to confirm their inbox if that setting is turned ON.
  */
+
+function translateAuthError(message: string): string {
+  const lower = message.toLowerCase();
+  if (lower.includes('invalid login credentials')) {
+    return 'البريد الإلكتروني أو كلمة المرور غير صحيحة.';
+  }
+  if (lower.includes('email not confirmed')) {
+    return 'الحساب يحتاج تأكيد البريد الإلكتروني أولاً، أو إيقاف خيار Confirm email من إعدادات Supabase.';
+  }
+  if (lower.includes('user already registered')) {
+    return 'هذا البريد الإلكتروني مسجل بالفعل. انتقل إلى تسجيل الدخول.';
+  }
+  if (lower.includes('password should be at least')) {
+    return 'كلمة المرور يجب أن لا تقل عن 6 أحرف.';
+  }
+  if (lower.includes('rate limit')) {
+    return 'تم تجاوز عدد المحاولات المسموح به مؤقتاً. انتظر قليلاً ثم حاول مرة أخرى.';
+  }
+  return message;
+}
 
 async function fetchUserProfile(user: User | null): Promise<UserProfileSummary | null> {
   if (!supabase || !user) return null;
@@ -29,7 +50,10 @@ async function fetchUserProfile(user: User | null): Promise<UserProfileSummary |
       return {
         id: user.id,
         email: user.email ?? null,
-        fullName: (user.user_metadata?.full_name as string | undefined) ?? (user.user_metadata?.name as string | undefined) ?? null,
+        fullName:
+          (user.user_metadata?.full_name as string | undefined) ??
+          (user.user_metadata?.name as string | undefined) ??
+          null,
         avatarUrl: (user.user_metadata?.avatar_url as string | undefined) ?? null,
         role: 'user',
         status: 'active',
@@ -56,25 +80,70 @@ async function fetchUserProfile(user: User | null): Promise<UserProfileSummary |
   }
 }
 
-export async function signInWithGoogle(): Promise<{ error: string | null }> {
+export async function signUpWithEmail(params: {
+  email: string;
+  password: string;
+  fullName?: string;
+}): Promise<{ error: string | null; needsEmailConfirm: boolean }> {
   if (!supabase || !isSupabaseConfigured) {
     return {
       error:
-        'Supabase غير متصل بعد. أضف VITE_SUPABASE_URL و VITE_SUPABASE_ANON_KEY في إعدادات المشروع أولاً.',
+        'قاعدة بيانات Supabase غير متصلة بعد. أضف VITE_SUPABASE_URL و VITE_SUPABASE_ANON_KEY في إعدادات النشر أولاً.',
+      needsEmailConfirm: false,
     };
   }
-  const redirectTo =
-    typeof window !== 'undefined' ? `${window.location.origin}${window.location.pathname}` : undefined;
-  const { error } = await supabase.auth.signInWithOAuth({
-    provider: 'google',
+
+  const email = params.email.trim().toLowerCase();
+  const password = params.password;
+  const fullName = params.fullName?.trim() || '';
+
+  if (!email || !email.includes('@')) {
+    return { error: 'يرجى إدخال بريد إلكتروني صحيح.', needsEmailConfirm: false };
+  }
+  if (password.length < 6) {
+    return { error: 'كلمة المرور يجب أن لا تقل عن 6 أحرف.', needsEmailConfirm: false };
+  }
+
+  const { data, error } = await supabase.auth.signUp({
+    email,
+    password,
     options: {
-      redirectTo,
-      queryParams: {
-        prompt: 'select_account',
-      },
+      data: fullName ? { full_name: fullName } : undefined,
     },
   });
-  return { error: error ? error.message : null };
+
+  if (error) {
+    return { error: translateAuthError(error.message), needsEmailConfirm: false };
+  }
+
+  return {
+    error: null,
+    needsEmailConfirm: !data.session,
+  };
+}
+
+export async function signInWithEmail(params: {
+  email: string;
+  password: string;
+}): Promise<{ error: string | null }> {
+  if (!supabase || !isSupabaseConfigured) {
+    return {
+      error:
+        'قاعدة بيانات Supabase غير متصلة بعد. أضف VITE_SUPABASE_URL و VITE_SUPABASE_ANON_KEY في إعدادات النشر أولاً.',
+    };
+  }
+
+  const email = params.email.trim().toLowerCase();
+  const password = params.password;
+  if (!email || !email.includes('@')) {
+    return { error: 'يرجى إدخال بريد إلكتروني صحيح.' };
+  }
+  if (!password) {
+    return { error: 'يرجى إدخال كلمة المرور.' };
+  }
+
+  const { error } = await supabase.auth.signInWithPassword({ email, password });
+  return { error: error ? translateAuthError(error.message) : null };
 }
 
 export async function signOut(): Promise<{ error: string | null }> {
