@@ -26,7 +26,7 @@ class StudioErrorBoundary extends React.Component<
         >
           <div className="max-w-lg w-full rounded-2xl bg-slate-900 border border-amber-400/60 p-6 space-y-3 shadow-2xl">
             <h1 className="text-lg font-extrabold text-amber-300">
-              حدث خطأ غير متوقع في تشغيل الاستوديو
+              حدث خطأ غير متوقع في تشغيل NOUB Studio
             </h1>
             <p className="text-xs text-slate-300 leading-relaxed">
               تأكد من دعم WebGL في المتصفح ومن أن التطبيق مبني عبر أمر البناء (dist) وليس من الملفات الخام.

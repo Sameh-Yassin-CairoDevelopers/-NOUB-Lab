@@ -11,13 +11,16 @@ import type {
   CameraShotId,
   CharacterCandidateId,
   ComparisonCameraFocus,
+  CustomCameraPose,
+  ExportQuality,
+  GraphicCue,
   ShowTheme,
   StudioConceptPreviewId,
   StudioDecorState,
   VisemeKeyframe,
 } from '../types/studio';
 import type { LangId } from './ThemeSystem';
-import { buildStudioEnvironmentScene } from '../engine/textures';
+import { buildStudioEnvironmentScene } from '../studio/studioTextures';
 import { createStudioAnchor, type StudioAnchorController } from '../studio/anchorRig';
 import { buildBroadcastStudio, type BroadcastStudioRig } from '../studio/buildBroadcastStudio';
 import {
@@ -48,6 +51,7 @@ export interface BroadcastViewportHandle {
   startRecording: (withMicAudio?: boolean) => Promise<boolean>;
   stopRecording: () => void;
   resetCamera: () => void;
+  getCurrentCameraPose: () => CustomCameraPose | null;
   captureSnapshot: (options?: { includeHud?: boolean }) => string | null;
   runAudioMuxBenchmark: () => Promise<AudioMuxBenchmarkResult | null>;
 }
@@ -71,6 +75,9 @@ export interface BroadcastViewportProps {
   cameraShot: CameraShotId;
   cameraMotion: CameraMotionId;
   cameraCutTick: number;
+  customCameraPose?: CustomCameraPose | null;
+  activeGraphicCue?: GraphicCue | null;
+  exportQuality?: ExportQuality;
   overlay: BroadcastOverlayState;
   activeBreak: { type: BreakBumperType; progress01: number } | null;
   isRecording: boolean;
@@ -110,6 +117,53 @@ function resolveActiveSponsorKind(
   return Math.floor(elapsedSec / 7) % 2 === 0 ? '4b' : 'lambada';
 }
 
+function drawGraphicCueOnCanvas(
+  ctx: CanvasRenderingContext2D,
+  w: number,
+  h: number,
+  cue: GraphicCue | null | undefined,
+  accentHex: string,
+  lang: LangId,
+) {
+  if (!cue) return;
+  const cw = Math.min(430, w * 0.36);
+  const ch = cue.subtitle ? 76 : 56;
+  let cx = lang === 'ar' ? w - cw - 36 : 36;
+  let cy = 104;
+  if (cue.position === 'top_end') cx = lang === 'ar' ? 36 : w - cw - 36;
+  else if (cue.position === 'bottom_start') {
+    cy = h - 220;
+  } else if (cue.position === 'center_card') {
+    cx = (w - cw) / 2;
+    cy = Math.round(h * 0.24);
+  }
+  ctx.save();
+  drawRoundedRectCanvas(ctx, cx, cy, cw, ch, 12);
+  ctx.fillStyle = 'rgba(7, 16, 29, 0.9)';
+  ctx.fill();
+  ctx.strokeStyle = cue.accentHex || accentHex;
+  ctx.lineWidth = 2;
+  ctx.stroke();
+
+  const tx = lang === 'ar' ? cx + cw - 16 : cx + 16;
+  ctx.textAlign = lang === 'ar' ? 'right' : 'left';
+  ctx.textBaseline = 'middle';
+  if (cue.badgeText) {
+    ctx.fillStyle = cue.accentHex || accentHex;
+    ctx.font = '800 12px "Cairo", sans-serif';
+    ctx.fillText(cue.badgeText, tx, cy + 16);
+  }
+  ctx.fillStyle = '#F8FAFC';
+  ctx.font = '800 18px "Cairo", "IBM Plex Sans Arabic", sans-serif';
+  ctx.fillText(cue.title.slice(0, 44), tx, cy + (cue.subtitle ? 36 : ch / 2));
+  if (cue.subtitle) {
+    ctx.fillStyle = '#CBD5E1';
+    ctx.font = '600 13px "Cairo", "IBM Plex Sans Arabic", sans-serif';
+    ctx.fillText(cue.subtitle.slice(0, 56), tx, cy + 58);
+  }
+  ctx.restore();
+}
+
 function drawBroadcastHudOnCanvas(
   ctx: CanvasRenderingContext2D,
   w: number,
@@ -120,6 +174,7 @@ function drawBroadcastHudOnCanvas(
   lang: LangId,
   sponsorLogoImg: HTMLImageElement | null,
   lambadaX5Img: HTMLImageElement | null,
+  activeGraphicCue?: GraphicCue | null,
 ) {
   // Channel bug (top-end)
   if (overlay.showChannelBug) {
@@ -135,7 +190,7 @@ function drawBroadcastHudOnCanvas(
     ctx.font = '800 22px "Cairo", "IBM Plex Sans Arabic", sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText('NOUB TV', bx + bw / 2, by + bh / 2 - 2);
+    ctx.fillText('NOUB Studio', bx + bw / 2, by + bh / 2 - 2);
 
     if (overlay.liveBadge) {
       const lx = lang === 'ar' ? bx - 84 : bx + bw + 8;
@@ -146,6 +201,8 @@ function drawBroadcastHudOnCanvas(
       ctx.fillText(lang === 'ar' ? 'مباشر' : 'LIVE', lx + 38, by + 27);
     }
   }
+
+  drawGraphicCueOnCanvas(ctx, w, h, activeGraphicCue, show.accentHex, lang);
 
   const tickerH = overlay.showTicker ? 42 : 0;
   const hasHeadline =
@@ -336,14 +393,14 @@ function drawBreakOverlayOnCanvas(
     ctx.textBaseline = 'middle';
     ctx.fillStyle = '#FFFFFF';
     ctx.font = '900 92px "Cairo", sans-serif';
-    ctx.fillText('NOUB TV', w / 2, h / 2 - 22);
+    ctx.fillText('NOUB Studio', w / 2, h / 2 - 22);
 
     ctx.fillStyle = '#22D3EE';
     ctx.fillRect(w / 2 - 140 * slideEase, h / 2 + 34, 280 * slideEase, 6);
 
     ctx.fillStyle = '#FBBF24';
-    ctx.font = '700 32px "Cairo", sans-serif';
-    ctx.fillText(lang === 'ar' ? 'قناة نوب الفضائية' : 'NOUB TELEVISION', w / 2, h / 2 + 86);
+    ctx.font = '700 28px "Cairo", sans-serif';
+    ctx.fillText('Human-led. Intelligence-assisted.', w / 2, h / 2 + 86);
   } else if (activeBreak.type === 'ad_4b') {
     const bg = ctx.createLinearGradient(0, 0, w, h);
     bg.addColorStop(0, '#06152B');
@@ -568,6 +625,9 @@ export const BroadcastViewport = React.forwardRef<BroadcastViewportHandle, Broad
       cameraShot,
       cameraMotion,
       cameraCutTick,
+      customCameraPose = null,
+      activeGraphicCue = null,
+      exportQuality = '720p',
       overlay,
       activeBreak,
       onRecordingChange,
@@ -656,6 +716,9 @@ export const BroadcastViewport = React.forwardRef<BroadcastViewportHandle, Broad
       lang,
       cameraShot,
       cameraMotion,
+      customCameraPose,
+      activeGraphicCue,
+      exportQuality,
       comparisonMode,
       comparisonActiveSpeaker,
       comparisonProgress01,
@@ -672,6 +735,9 @@ export const BroadcastViewport = React.forwardRef<BroadcastViewportHandle, Broad
       lang,
       cameraShot,
       cameraMotion,
+      customCameraPose,
+      activeGraphicCue,
+      exportQuality,
       comparisonMode,
       comparisonActiveSpeaker,
       comparisonProgress01,
@@ -712,8 +778,9 @@ export const BroadcastViewport = React.forwardRef<BroadcastViewportHandle, Broad
       shotId: CameraShotId,
       motion: CameraMotionId,
       setId: ActiveStudioSetId = stateRef.current.activeSetId,
+      overridePose: CustomCameraPose | null = stateRef.current.customCameraPose ?? null,
     ) => {
-      const preset = getCameraShotForSet(shotId, setId);
+      const preset = overridePose ?? getCameraShotForSet(shotId, setId);
       camBasePos.current.set(...preset.position);
       camBaseLook.current.set(...preset.target);
       camBaseFov.current = preset.fov;
@@ -735,7 +802,25 @@ export const BroadcastViewport = React.forwardRef<BroadcastViewportHandle, Broad
 
     useImperativeHandle(ref, () => ({
       resetCamera() {
-        applyShot(cameraShot, 'smooth', stateRef.current.activeSetId);
+        applyShot(cameraShot, 'smooth', stateRef.current.activeSetId, null);
+      },
+      getCurrentCameraPose() {
+        const cam = cameraRef.current;
+        const ctrl = controlsRef.current;
+        if (!cam || !ctrl) return null;
+        return {
+          position: [
+            Number(cam.position.x.toFixed(3)),
+            Number(cam.position.y.toFixed(3)),
+            Number(cam.position.z.toFixed(3)),
+          ],
+          target: [
+            Number(ctrl.target.x.toFixed(3)),
+            Number(ctrl.target.y.toFixed(3)),
+            Number(ctrl.target.z.toFixed(3)),
+          ],
+          fov: Number(cam.fov.toFixed(1)),
+        };
       },
       captureSnapshot(options) {
         const renderer = rendererRef.current;
@@ -858,18 +943,19 @@ export const BroadcastViewport = React.forwardRef<BroadcastViewportHandle, Broad
         try {
           broadcastAudio.ensureContext();
 
+          const quality = stateRef.current.exportQuality ?? '720p';
           const recCanvas = document.createElement('canvas');
-          recCanvas.width = 1280;
-          recCanvas.height = 720;
+          recCanvas.width = quality === '1080p' ? 1920 : 1280;
+          recCanvas.height = quality === '1080p' ? 1080 : 720;
           recordCanvasRef.current = recCanvas;
           const rCtx = recCanvas.getContext('2d')!;
 
           const stream = recCanvas.captureStream(30);
           recordStreamRef.current = stream;
 
-          // Route synthesized Gemini TTS + studio intro chime directly into recorded WebM video!
-          const ttsTracks = broadcastAudio.getRecordAudioTracks();
-          ttsTracks.forEach((track) => stream.addTrack(track.clone()));
+          // Route imported studio audio track & chime directly into recorded WebM video
+          const audioTracks = broadcastAudio.getRecordAudioTracks();
+          audioTracks.forEach((track) => stream.addTrack(track.clone()));
 
           if (withMicAudio && navigator.mediaDevices?.getUserMedia) {
             try {
@@ -903,7 +989,7 @@ export const BroadcastViewport = React.forwardRef<BroadcastViewportHandle, Broad
             const a = document.createElement('a');
             const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
             a.href = url;
-            a.download = `NOUB-TV-${stateRef.current.show.id}-${stamp}.webm`;
+            a.download = `NOUB-Studio-${stateRef.current.show.id}-${stamp}.webm`;
             document.body.appendChild(a);
             a.click();
             document.body.removeChild(a);
@@ -961,6 +1047,7 @@ export const BroadcastViewport = React.forwardRef<BroadcastViewportHandle, Broad
               stateRef.current.lang,
               sponsorLogoImgRef.current,
               lambadaX5ImgRef.current,
+              stateRef.current.activeGraphicCue,
             );
             if (stateRef.current.activeBreak && stateRef.current.activeBreak.type !== 'none') {
               drawBreakOverlayOnCanvas(
@@ -1046,7 +1133,7 @@ export const BroadcastViewport = React.forwardRef<BroadcastViewportHandle, Broad
       controls.dampingFactor = 0.07;
       controls.target.set(0, 0.96, 0.12);
       controls.minDistance = 0.95;
-      controls.maxDistance = 4.9;
+      controls.maxDistance = 6.8;
       controls.minPolarAngle = Math.PI * 0.24;
       controls.maxPolarAngle = Math.PI * 0.56;
       controls.minAzimuthAngle = -Math.PI * 0.44;
@@ -1231,17 +1318,20 @@ export const BroadcastViewport = React.forwardRef<BroadcastViewportHandle, Broad
 
       if (sceneRef.current && !comparisonMode) {
         const isDaylightSet = activeSetId === 'daylight_loft' || activeSetId === 'brand_demo_stage';
+        const isExtendedSet = activeSetId === 'extended_stage';
         const bgHex =
           activeSetId === 'daylight_loft'
             ? '#D6CCB9'
             : activeSetId === 'brand_demo_stage'
               ? '#DDE6F0'
-              : '#060d18';
+              : isExtendedSet
+                ? '#0D1928'
+                : '#060d18';
         (sceneRef.current.background as THREE.Color).set(bgHex);
         if (sceneRef.current.fog instanceof THREE.Fog) {
           sceneRef.current.fog.color.set(bgHex);
-          sceneRef.current.fog.near = isDaylightSet ? 10.5 : 7.5;
-          sceneRef.current.fog.far = isDaylightSet ? 24.0 : 16.0;
+          sceneRef.current.fog.near = isDaylightSet || isExtendedSet ? 10.5 : 7.5;
+          sceneRef.current.fog.far = isDaylightSet || isExtendedSet ? 26.0 : 16.0;
         }
       }
 
@@ -1343,11 +1433,11 @@ export const BroadcastViewport = React.forwardRef<BroadcastViewportHandle, Broad
       lang,
     ]);
 
-    // Trigger choreographed Director Camera Shot switch
+    // Trigger choreographed Director Camera Shot switch (or custom pose override)
     useEffect(() => {
       if (comparisonMode) return;
-      applyShot(cameraShot, cameraMotion, activeSetId);
-    }, [cameraShot, cameraMotion, cameraCutTick, activeSetId, comparisonMode]);
+      applyShot(cameraShot, cameraMotion, activeSetId, customCameraPose);
+    }, [cameraShot, cameraMotion, cameraCutTick, activeSetId, comparisonMode, customCameraPose]);
 
     // Load / hot-swap genuine Rocketbox Anchor A model
     useEffect(() => {
@@ -1474,7 +1564,7 @@ export const BroadcastViewport = React.forwardRef<BroadcastViewportHandle, Broad
         {(loadingAnchors || loadingComparison) && (
           <div className="pointer-events-none absolute inset-0 flex items-center justify-center bg-[#060d18]/75 z-30">
             <div className="text-center">
-              <div className="text-lg font-extrabold tracking-widest text-amber-400">NOUB TV</div>
+              <div className="text-lg font-extrabold tracking-widest text-amber-400">NOUB Studio</div>
               <div className="text-xs text-slate-300 mt-1">
                 {loadingComparison
                   ? lang === 'ar'
@@ -1507,7 +1597,7 @@ export const BroadcastViewport = React.forwardRef<BroadcastViewportHandle, Broad
               className="px-3.5 py-1 bg-[#07101d]/92 text-white font-extrabold text-sm tracking-wider border-b-2"
               style={{ borderColor: show.accentHex }}
             >
-              NOUB TV
+              NOUB Studio
             </div>
             {overlay.liveBadge && (
               <span className="px-2.5 py-1 text-[11px] font-bold tracking-wider text-white bg-red-600 rounded-sm">
@@ -1632,6 +1722,39 @@ export const BroadcastViewport = React.forwardRef<BroadcastViewportHandle, Broad
           </div>
         )}
 
+        {/* Timed Production Graphic Cue Overlay (synced live + inside WebM export) */}
+        {activeGraphicCue && !comparisonMode && (
+          <div
+            className={`pointer-events-none absolute z-20 max-w-sm rounded-xl bg-[#07101d]/90 backdrop-blur-md border-2 px-3.5 py-2.5 shadow-2xl ${
+              activeGraphicCue.position === 'center_card'
+                ? 'left-1/2 -translate-x-1/2 top-24 text-center'
+                : activeGraphicCue.position === 'bottom_start'
+                  ? `bottom-44 ${lang === 'ar' ? 'right-6' : 'left-6'}`
+                  : activeGraphicCue.position === 'top_end'
+                    ? `top-20 ${lang === 'ar' ? 'left-16' : 'right-16'}`
+                    : `top-20 ${lang === 'ar' ? 'right-16' : 'left-16'}`
+            }`}
+            style={{ borderColor: activeGraphicCue.accentHex || show.accentHex }}
+          >
+            {activeGraphicCue.badgeText && (
+              <div
+                className="text-[10px] font-black tracking-wide mb-0.5"
+                style={{ color: activeGraphicCue.accentHex || show.accentHex }}
+              >
+                {activeGraphicCue.badgeText}
+              </div>
+            )}
+            <div className="text-sm font-extrabold text-white leading-snug">
+              {activeGraphicCue.title}
+            </div>
+            {activeGraphicCue.subtitle && (
+              <div className="text-[11px] font-semibold text-slate-300 mt-0.5">
+                {activeGraphicCue.subtitle}
+              </div>
+            )}
+          </div>
+        )}
+
         {/* Full-Screen Animated Commercial Break / Channel Bumper Overlay */}
         {activeBreak && activeBreak.type !== 'none' && (() => {
           const p = Math.max(0, Math.min(1, activeBreak.progress01));
@@ -1648,14 +1771,14 @@ export const BroadcastViewport = React.forwardRef<BroadcastViewportHandle, Broad
                   className="text-5xl sm:text-7xl font-black tracking-widest text-white drop-shadow-2xl"
                   style={{ transform: `scale(${0.92 + slide * 0.08})` }}
                 >
-                  NOUB TV
+                  NOUB Studio
                 </div>
                 <div
                   className="h-1.5 rounded-full bg-cyan-400 my-4 transition-all"
                   style={{ width: `${Math.round(slide * 240)}px` }}
                 />
-                <div className="text-xl sm:text-2xl font-extrabold text-amber-400 tracking-wide">
-                  {lang === 'ar' ? 'قناة نوب الفضائية' : 'NOUB TELEVISION'}
+                <div className="text-lg sm:text-xl font-extrabold text-amber-400 tracking-wide">
+                  Human-led. Intelligence-assisted.
                 </div>
               </div>
             );

@@ -598,8 +598,8 @@ export function createShowBackdropTexture(
   ctx.save();
   ctx.textAlign = 'center';
   ctx.fillStyle = 'rgba(255,255,255,0.95)';
-  ctx.font = '800 56px "Cairo", "IBM Plex Sans Arabic", sans-serif';
-  ctx.fillText('NOUB TV', w * 0.5, h * 0.34);
+  ctx.font = '800 54px "Cairo", "IBM Plex Sans Arabic", sans-serif';
+  ctx.fillText('NOUB Studio', w * 0.5, h * 0.34);
 
   ctx.fillStyle = show.accentHex;
   ctx.font = '700 30px "Cairo", "IBM Plex Sans Arabic", sans-serif';
@@ -668,12 +668,12 @@ export function createDeskFrontTexture(show: ShowTheme, maxAnisotropy: number): 
   ctx.save();
   ctx.textAlign = 'center';
   ctx.fillStyle = '#F8FAFC';
-  ctx.font = '800 72px "Cairo", "IBM Plex Sans Arabic", sans-serif';
-  ctx.fillText('NOUB TV', w / 2, h * 0.36);
+  ctx.font = '800 66px "Cairo", "IBM Plex Sans Arabic", sans-serif';
+  ctx.fillText('NOUB Studio', w / 2, h * 0.36);
 
   ctx.fillStyle = show.accentHex;
-  ctx.font = '700 26px "Cairo", "IBM Plex Sans Arabic", sans-serif';
-  ctx.fillText('قناة نوب الفضائية', w / 2, h * 0.54);
+  ctx.font = '700 22px "Cairo", "IBM Plex Sans Arabic", sans-serif';
+  ctx.fillText('HUMAN-LED · INTELLIGENCE-ASSISTED', w / 2, h * 0.54);
   ctx.restore();
 
   const tex = new THREE.CanvasTexture(canvas);
@@ -963,8 +963,8 @@ export function createCueCardBackTexture(
 
   ctx.textAlign = 'center';
   ctx.fillStyle = '#F8FAFC';
-  ctx.font = '900 40px "Cairo", sans-serif';
-  ctx.fillText('NOUB TV', w / 2, 86);
+  ctx.font = '900 36px "Cairo", sans-serif';
+  ctx.fillText('NOUB Studio', w / 2, 86);
 
   ctx.fillStyle = '#FBBF24';
   ctx.font = '700 22px "Cairo", sans-serif';
@@ -1007,7 +1007,7 @@ export function createCueCardBackTexture(
  * Balanced daylight luminance with deep architectural contrast piers — never washed-out monochrome or dark neon.
  */
 export function createConceptBackdropTexture(
-  conceptId: 'daylight_loft' | 'brand_demo_stage',
+  conceptId: 'daylight_loft' | 'brand_demo_stage' | 'extended_stage',
   show: ShowTheme,
   maxAnisotropy: number,
   lang: LangId = 'ar',
@@ -1083,11 +1083,62 @@ export function createConceptBackdropTexture(
     ctx.save();
     ctx.textAlign = 'center';
     ctx.fillStyle = '#1E1B18';
-    ctx.font = '900 54px "Cairo", "IBM Plex Sans Arabic", sans-serif';
-    ctx.fillText('NOUB LAB · EDITORIAL', w * 0.485, h * 0.31);
+    ctx.font = '900 50px "Cairo", "IBM Plex Sans Arabic", sans-serif';
+    ctx.fillText('NOUB Studio', w * 0.485, h * 0.31);
     ctx.fillStyle = '#9A3412';
     ctx.font = '700 28px "Cairo", "IBM Plex Sans Arabic", sans-serif';
     ctx.fillText(lang === 'ar' ? show.nameAr : show.nameEn, w * 0.485, h * 0.368);
+    ctx.restore();
+  } else if (conceptId === 'extended_stage') {
+    // Wide multi-zone architectural studio backdrop: clean cool stone center framed by deep slate & warm oak wings
+    const grad = ctx.createLinearGradient(0, 0, 0, h);
+    grad.addColorStop(0, '#102033');
+    grad.addColorStop(0.55, '#1B3049');
+    grad.addColorStop(1, '#0E1928');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, w, h);
+
+    // Subtle soft center studio light pool
+    const centerGlow = ctx.createRadialGradient(w * 0.5, h * 0.38, 60, w * 0.5, h * 0.42, w * 0.42);
+    centerGlow.addColorStop(0, 'rgba(224, 242, 254, 0.22)');
+    centerGlow.addColorStop(0.55, 'rgba(14, 165, 233, 0.08)');
+    centerGlow.addColorStop(1, 'rgba(16, 32, 51, 0)');
+    ctx.fillStyle = centerGlow;
+    ctx.fillRect(0, 0, w, h);
+
+    // Distinct architectural wing zones (left lounge · right commercial bay)
+    for (const [bx, bw, accent] of [
+      [0, w * 0.20, '#D9A441'],
+      [w * 0.80, w * 0.20, '#38BDF8'],
+    ] as const) {
+      ctx.fillStyle = 'rgba(11, 20, 34, 0.72)';
+      ctx.fillRect(bx, 0, bw, h);
+      ctx.fillStyle = accent;
+      ctx.fillRect(bx === 0 ? bw - 6 : bx, 0, 6, h);
+      ctx.fillStyle = 'rgba(255,255,255,0.04)';
+      for (let x = bx + 28; x < bx + bw - 22; x += 36) {
+        ctx.fillRect(x, 0, 12, h);
+      }
+    }
+
+    // Crisp horizontal dado band
+    ctx.fillStyle = '#09121F';
+    ctx.fillRect(0, h * 0.85, w, h * 0.15);
+    ctx.fillStyle = show.accentHex;
+    ctx.fillRect(0, h * 0.846, w, 5);
+
+    ctx.save();
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#F8FAFC';
+    ctx.font = '900 54px "Cairo", "IBM Plex Sans Arabic", sans-serif';
+    ctx.fillText('NOUB Studio', w * 0.5, h * 0.30);
+    ctx.fillStyle = '#7DD3FC';
+    ctx.font = '700 26px "Cairo", "IBM Plex Sans Arabic", sans-serif';
+    ctx.fillText(
+      lang === 'ar' ? 'الاستوديو الممتد · إنتاج متعدد المناطق' : 'Extended Stage · Multi-Zone Production',
+      w * 0.5,
+      h * 0.358,
+    );
     ctx.restore();
   } else {
     // Concept C: Crisp Pearl Daylight Cyclorama balanced against Deep Cobalt-Slate Studio Architecture
@@ -1140,8 +1191,8 @@ export function createConceptBackdropTexture(
     ctx.save();
     ctx.textAlign = 'center';
     ctx.fillStyle = '#0F172A';
-    ctx.font = '900 52px "Cairo", "IBM Plex Sans Arabic", sans-serif';
-    ctx.fillText('NOUB LAB · BRAND STAGE', w * 0.55, h * 0.30);
+    ctx.font = '900 50px "Cairo", "IBM Plex Sans Arabic", sans-serif';
+    ctx.fillText('NOUB Studio', w * 0.55, h * 0.30);
     ctx.fillStyle = '#0369A1';
     ctx.font = '800 28px "Cairo", "IBM Plex Sans Arabic", sans-serif';
     ctx.fillText(lang === 'ar' ? 'استوديو الإعلانات وعروض المنتجات' : 'Commercial & Product Showcase', w * 0.55, h * 0.36);
@@ -1190,7 +1241,7 @@ export function createProductStageScreenTexture(
 
   ctx.fillStyle = '#7DD3FC';
   ctx.font = '700 24px "Cairo", sans-serif';
-  ctx.fillText(lang === 'ar' ? 'تجربة إعلانية عالية التباين · NOUB LAB' : 'High-Contrast Commercial Stage · NOUB LAB', w / 2, 132);
+  ctx.fillText(lang === 'ar' ? 'تجربة إعلانية عالية التباين · NOUB Studio' : 'High-Contrast Commercial Stage · NOUB Studio', w / 2, 132);
 
   // Left card: Lambada product cutout
   drawRoundedRect(ctx, 64, 184, 420, 400, 28);

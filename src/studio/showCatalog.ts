@@ -13,9 +13,9 @@ import type {
 
 export const BREAK_BUMPER_PRESETS: BreakBumperPreset[] = [
   { id: 'none', labelAr: 'بدون فاصل', labelEn: 'No Break', defaultDurationSec: 0 },
-  { id: 'channel_ident', labelAr: 'فاصل القناة (2.5ث)', labelEn: 'NOUB Ident (2.5s)', defaultDurationSec: 2.5 },
-  { id: 'ad_4b', labelAr: 'إعلان فور بي 4B (6ث)', labelEn: '4B Ad Break (6s)', defaultDurationSec: 6.0 },
-  { id: 'ad_lambada', labelAr: 'إعلان لمبادا أوشن فودز (6.5ث)', labelEn: 'Lambada Ad (6.5s)', defaultDurationSec: 6.5 },
+  { id: 'channel_ident', labelAr: 'فاصل NOUB Studio (2.5ث)', labelEn: 'NOUB Studio Ident (2.5s)', defaultDurationSec: 2.5 },
+  { id: 'ad_4b', labelAr: 'إعلان تجريبي: فور بي 4B (6ث)', labelEn: 'Demo Ad: 4B (6s)', defaultDurationSec: 6.0 },
+  { id: 'ad_lambada', labelAr: 'إعلان تجريبي: لمبادا (6.5ث)', labelEn: 'Demo Ad: Lambada (6.5s)', defaultDurationSec: 6.5 },
 ];
 
 export const STUDIO_LAYOUT_META: Record<
@@ -31,7 +31,7 @@ export const STUDIO_LAYOUT_META: Record<
 
 export interface StudioConceptPreviewMeta {
   id: Exclude<StudioConceptPreviewId, 'none'>;
-  code: 'A' | 'C';
+  code: 'A' | 'C' | 'E';
   labelAr: string;
   labelEn: string;
   subtitleAr: string;
@@ -46,8 +46,8 @@ export const STUDIO_CONCEPT_PREVIEWS: StudioConceptPreviewMeta[] = [
   {
     id: 'daylight_loft',
     code: 'A',
-    labelAr: 'تصميم A: استوديو التحرير النهاري (تباين محسّن)',
-    labelEn: 'Concept A: Daylight Editorial Loft (v2)',
+    labelAr: 'استوديو التحرير النهاري (A)',
+    labelEn: 'Daylight Editorial Loft (A)',
     subtitleAr: 'نوافذ ضوء طبيعي · بترولي وجوزي داكن ضد رخام كريمي · كراسي جملي',
     subtitleEn: 'Natural daylight windows · Deep petrol/walnut vs cream travertine · Cognac chairs',
     useCaseAr: 'مناسب للبرامج والحوارات والنشرات',
@@ -58,14 +58,26 @@ export const STUDIO_CONCEPT_PREVIEWS: StudioConceptPreviewMeta[] = [
   {
     id: 'brand_demo_stage',
     code: 'C',
-    labelAr: 'تصميم C: منصة المنتجات والإعلانات (تباين محسّن)',
-    labelEn: 'Concept C: Bright Brand & Demo Stage (v2)',
+    labelAr: 'منصة المنتجات والإعلانات (C)',
+    labelEn: 'Brand & Demo Stage (C)',
     subtitleAr: 'أرضية جرافيت داكنة · كوبالت وأعمدة مضيئة ضد جدار لؤلؤي · منصة 3D',
     subtitleEn: 'Deep slate plinth · Midnight-cobalt accents vs pearl cyclorama · 3D product stage',
     useCaseAr: 'مناسب للإعلانات واستعراض المنتجات',
     useCaseEn: 'For commercial ads & product demos',
     accentHex: '#0284C7',
     bgToneHex: '#102542',
+  },
+  {
+    id: 'extended_stage',
+    code: 'E',
+    labelAr: 'الاستوديو الممتد متعدد المناطق (E)',
+    labelEn: 'Extended Multi-Zone Stage (E)',
+    subtitleAr: 'مساحة أوسع · جناح ضيوف يساراً ومنصة عرض يميناً مع إضاءة سقفية',
+    subtitleEn: 'Wider cyclorama · Left guest lounge zone, right product display & truss lights',
+    useCaseAr: 'مناسب للضيوف والإعلانات والديكورات المخصصة',
+    useCaseEn: 'For multi-guest shows, demos & large custom sets',
+    accentHex: '#0EA5E9',
+    bgToneHex: '#132234',
   },
 ];
 
@@ -83,6 +95,12 @@ export function getStudioAnchorPlacements(setId: ActiveStudioSetId): {
     return {
       A: { position: [-0.06, 0, -0.04], rotationY: 0.18 },
       B: { position: [0.84, 0, 0.10], rotationY: -0.32 },
+    };
+  }
+  if (setId === 'extended_stage') {
+    return {
+      A: { position: [-0.68, 0, -0.08], rotationY: 0.18 },
+      B: { position: [0.68, 0, -0.08], rotationY: -0.18 },
     };
   }
   return {
@@ -177,7 +195,7 @@ export const SHOW_THEMES: ShowTheme[] = [
     tagEn: 'LIVE · GLOBAL MARKETS',
     defaultLowerThirdAr: 'تداولات اليوم وأبرز مؤشرات الأسواق العالمية',
     defaultLowerThirdEn: 'Daily Market Moves & Global Economic Indicators',
-    defaultSubheadAr: 'نشرة الاقتصاد — قناة نوب الفضائية',
+    defaultSubheadAr: 'نشرة الاقتصاد — NOUB Studio',
     defaultSubheadEn: 'NOUB Business — Live Desk',
     tickerAr: [
       'مؤشر نوب للأسهم الإقليمية يرتفع بنسبة 1.8% مع افتتاح الجلسة المسائية',
@@ -203,12 +221,12 @@ export const SHOW_THEMES: ShowTheme[] = [
       {
         headlineAr: 'صعود المؤشرات الإقليمية وارتفاع أسعار الذهب',
         headlineEn: 'Regional Markets Climb as Gold Sets New Highs',
-        subheadAr: 'نشرة الاقتصاد — قناة نوب الفضائية',
+        subheadAr: 'نشرة الاقتصاد — NOUB Studio',
         subheadEn: 'NOUB Economy Desk',
         beats: [
           {
             speaker: 'A',
-            textAr: 'أهلاً بكم مشاهدينا الكرام في نشرة الاقتصاد من قناة نوب الفضائية، برعاية فور بي لنقل الركاب الذكي.',
+            textAr: 'أهلاً بكم مشاهدينا الكرام في نشرة الاقتصاد من NOUB Studio، برعاية فور بي لنقل الركاب الذكي.',
             textEn: 'Welcome to NOUB Economy Desk, brought to you by 4B Smart Passenger Transport.',
             cameraShot: 'wide',
             cameraMotion: 'zoomIn',
@@ -263,7 +281,7 @@ export const SHOW_THEMES: ShowTheme[] = [
     tagEn: 'LIVE · METEOROLOGY',
     defaultLowerThirdAr: 'طقس معتدل نهاراً ونسمات لطيفة مساءً على أغلب المدن',
     defaultLowerThirdEn: 'Mild Sunny Afternoon & Pleasant Evening Breeze',
-    defaultSubheadAr: 'نشرة الطقس — قناة نوب الفضائية',
+    defaultSubheadAr: 'نشرة الطقس — NOUB Studio',
     defaultSubheadEn: 'NOUB Weather — Live Atrium',
     tickerAr: [
       'القاهرة 28° مشمس • دبي 31° صحو • الرياض 29° معتدل • الإسكندرية 24° نسيم بحري',
@@ -289,12 +307,12 @@ export const SHOW_THEMES: ShowTheme[] = [
       {
         headlineAr: 'حالة الطقس اليوم ودرجات الحرارة المتوقعة',
         headlineEn: 'Today’s Forecast & Evening Temperatures',
-        subheadAr: 'الأرصاد الجوية — قناة نوب',
+        subheadAr: 'الأرصاد الجوية — NOUB Studio',
         subheadEn: 'NOUB Weather Atrium',
         beats: [
           {
             speaker: 'A',
-            textAr: 'مرحباً بكم في نشرة الطقس من الاستوديو البانورامي لقناة نوب! أجواء لطيفة ومشمسة اليوم.',
+            textAr: 'مرحباً بكم في نشرة الطقس من الاستوديو البانورامي لـ NOUB Studio! أجواء لطيفة ومشمسة اليوم.',
             textEn: 'Welcome to NOUB Weather from our glass atrium! Bright, pleasant skies are in store today.',
             cameraShot: 'hero',
             cameraMotion: 'orbitSlow',
@@ -382,17 +400,17 @@ export const SHOW_THEMES: ShowTheme[] = [
     tagEn: 'BREAKING · SPECIAL',
     defaultLowerThirdAr: 'تغطية إخبارية متواصلة لأهم التطورات الإقليمية والدولية',
     defaultLowerThirdEn: 'Continuous Coverage of Key Global Developments',
-    defaultSubheadAr: 'عاجل — قناة نوب الفضائية',
+    defaultSubheadAr: 'عاجل — NOUB Studio',
     defaultSubheadEn: 'NOUB Breaking News',
     tickerAr: [
-      'متابعة حية من شبكة مراسلي قناة نوب حول العالم على مدار الساعة',
+      'متابعة حية من شبكة مراسلي NOUB Studio حول العالم على مدار الساعة',
       'بيان مشترك يؤكد تعزيز التعاون الاقتصادي والاستثماري بين العواصم',
-      'تحديثات فورية كل ربع ساعة عبر شاشة قناة نوب الفضائية',
+      'تحديثات فورية كل ربع ساعة عبر شاشة NOUB Studio',
     ],
     tickerEn: [
       'Live reporting around the clock from NOUB correspondents worldwide',
       'Joint statement affirms expanded economic and trade cooperation',
-      'Updates every fifteen minutes on NOUB Television',
+      'Updates every fifteen minutes on NOUB Studio',
     ],
     accentHex: '#EF4444',
     accentSecondaryHex: '#F8FAFC',
@@ -413,7 +431,7 @@ export const SHOW_THEMES: ShowTheme[] = [
         beats: [
           {
             speaker: 'A',
-            textAr: 'مشاهدينا الكرام نحييكم في هذه التغطية الإخبارية المباشرة من غرفة أخبار قناة نوب.',
+            textAr: 'مشاهدينا الكرام نحييكم في هذه التغطية الإخبارية المباشرة من غرفة أخبار NOUB Studio.',
             textEn: 'Good evening — welcome to our live news coverage from the NOUB Newsroom.',
             cameraShot: 'hostA',
             cameraMotion: 'zoomIn',
@@ -471,8 +489,8 @@ export const SHOW_THEMES: ShowTheme[] = [
         beats: [
           {
             speaker: 'A',
-            textAr: 'أهلاً بكم مشاهدينا الكرام في أولى حلقات برنامج التطبيقات الذكية على قناة نوب الفضائية! اليوم نناقش موضوعاً يهم كل بيت مصري وهو تطبيقات نقل الركاب الذكية وانتشارها الواسع.',
-            textEn: 'Welcome to episode one of Smart Apps on NOUB TV! Today we explore ride-hailing apps and their rapid growth in Egypt.',
+            textAr: 'أهلاً بكم مشاهدينا الكرام في أولى حلقات برنامج التطبيقات الذكية على NOUB Studio! اليوم نناقش موضوعاً يهم كل بيت مصري وهو تطبيقات نقل الركاب الذكية وانتشارها الواسع.',
+            textEn: 'Welcome to episode one of Smart Apps on NOUB Studio! Today we explore ride-hailing apps and their rapid growth in Egypt.',
             cameraShot: 'wide',
             cameraMotion: 'zoomIn',
             midCutShot: 'hostA',
@@ -578,7 +596,7 @@ export const SHOW_THEMES: ShowTheme[] = [
     tagEn: 'LIVE · ARTS LOUNGE',
     defaultLowerThirdAr: 'أمسية حوارية عن الفن المعاصر والأدب والموسيقى',
     defaultLowerThirdEn: 'Evening Dialogue on Contemporary Art, Books & Music',
-    defaultSubheadAr: 'صالون الثقافة — قناة نوب',
+    defaultSubheadAr: 'صالون الثقافة — NOUB Studio',
     defaultSubheadEn: 'NOUB Culture Lounge',
     tickerAr: [
       'افتتاح المعرض الدولي للخط العربي والفنون البصرية بمشاركة 40 فناناً',
@@ -690,17 +708,17 @@ export const SHOW_THEMES: ShowTheme[] = [
     tagEn: 'LIVE · WELLNESS LAB',
     defaultLowerThirdAr: 'التغذية المتوازنة والنوم الصحي وأهم أسرار النشاط اليومي',
     defaultLowerThirdEn: 'Balanced Nutrition, Restorative Sleep & Vitality',
-    defaultSubheadAr: 'صحتك تهمنا — قناة نوب',
+    defaultSubheadAr: 'صحتك تهمنا — NOUB Studio',
     defaultSubheadEn: 'NOUB Wellness Stage',
     tickerAr: [
       'دراسة حديثة تؤكد دور المشي اليومي ثلاثين دقيقة في تعزيز صحة القلب',
       'أخصائيو التغذية يوصون بتوازن الماء والخضروات الطازجة يومياً',
-      'تابعوا استشارات طبية مبسطة كل أسبوع على شاشة قناة نوب',
+      'تابعوا استشارات مبسطة كل أسبوع عبر NOUB Studio',
     ],
     tickerEn: [
       'Daily 30-minute walks boost cardiovascular vitality and mood',
       'Specialists highlight hydration and fresh seasonal greens daily',
-      'Practical wellness insights every week on NOUB TV',
+      'Practical wellness insights every week on NOUB Studio',
     ],
     accentHex: '#14B8A6',
     accentSecondaryHex: '#84CC16',
@@ -721,7 +739,7 @@ export const SHOW_THEMES: ShowTheme[] = [
         beats: [
           {
             speaker: 'A',
-            textAr: 'أهلاً بكم مشاهدينا في برنامج صحتك تهمنا على قناة نوب.',
+            textAr: 'أهلاً بكم مشاهدينا في برنامج صحتك تهمنا عبر NOUB Studio.',
             textEn: 'Welcome to NOUB Wellness — helping you feel your best every day.',
             cameraShot: 'hostA',
             cameraMotion: 'zoomIn',
@@ -746,17 +764,17 @@ export const SHOW_THEMES: ShowTheme[] = [
     tagEn: 'LIVE · CINEMA NIGHT',
     defaultLowerThirdAr: 'جولة بين أبرز أفلام الموسم وقصص كواليس الإخراج',
     defaultLowerThirdEn: 'Season Premieres & Behind-the-Scenes Craft',
-    defaultSubheadAr: 'سهرة السينما — قناة نوب',
+    defaultSubheadAr: 'سهرة السينما — NOUB Studio',
     defaultSubheadEn: 'NOUB Cinema Lounge',
     tickerAr: [
       'أفلام مهرجان السينما الدولي تشعل حماس الجمهور والنقاد هذا الأسبوع',
       'لقاءات حصرية مع مخرجين وصناع موسيقى تصويرية في سهرة الليلة',
-      'أجمل سهرات الفن السابع حصرياً على شاشة قناة نوب الفضائية',
+      'أجمل سهرات الفن السابع حصرياً على شاشة NOUB Studio',
     ],
     tickerEn: [
       'International festival selections delight critics and audiences alike',
       'Exclusive conversations with directors and composers tonight',
-      'Premier cinema storytelling exclusively on NOUB TV',
+      'Premier cinema storytelling exclusively on NOUB Studio',
     ],
     accentHex: '#E11D48',
     accentSecondaryHex: '#FBBF24',
@@ -777,7 +795,7 @@ export const SHOW_THEMES: ShowTheme[] = [
         beats: [
           {
             speaker: 'A',
-            textAr: 'أهلاً بكم في سهرة السينما من صالون قناة نوب الدافئ!',
+            textAr: 'أهلاً بكم في سهرة السينما من صالون NOUB Studio الدافئ!',
             textEn: 'Welcome to Cinema Spotlight from our warm NOUB lounge!',
             cameraShot: 'hero',
             cameraMotion: 'orbitSlow',
@@ -807,12 +825,12 @@ export const SHOW_THEMES: ShowTheme[] = [
     tickerAr: [
       'حلقة خاصة تستكشف رحلة الحضارات القديمة وأسرار العمارة الخالدة',
       'شهادات حية وقصص ملهمة لرواد الفكر والبحث العلمي',
-      'الأرشيف الوثائقي الكامل حصرياً على شاشة قناة نوب الفضائية',
+      'الأرشيف الوثائقي الكامل حصرياً على شاشة NOUB Studio',
     ],
     tickerEn: [
       'Special edition explores ancient civilizations and enduring architecture',
       'Inspiring conversations with historians and researchers',
-      'Full documentary archive streaming on NOUB TV',
+      'Full documentary archive streaming on NOUB Studio',
     ],
     accentHex: '#C8A97E',
     accentSecondaryHex: '#94A3B8',
@@ -864,7 +882,7 @@ export function getCameraShotForSet(
   setId: ActiveStudioSetId,
 ): CameraShotPreset {
   const base = getCameraShot(id);
-  if (setId !== 'daylight_loft' && setId !== 'brand_demo_stage') {
+  if (setId !== 'daylight_loft' && setId !== 'brand_demo_stage' && setId !== 'extended_stage') {
     return base;
   }
 
@@ -874,6 +892,27 @@ export function getCameraShotForSet(
   const bx = seats.B.position[0];
   const bz = seats.B.position[2];
   const midX = (ax + bx) * 0.5;
+
+  if (setId === 'extended_stage') {
+    switch (id) {
+      case 'wide':
+        return { ...base, position: [0, 1.56, 4.18], target: [0, 1.02, -0.12], fov: 44 };
+      case 'twoShotTight':
+        return { ...base, position: [midX, 1.36, 2.52], target: [midX, 1.08, -0.04], fov: 36 };
+      case 'hostA':
+        return { ...base, position: [ax + 0.18, 1.32, az + 1.54], target: [ax, 1.15, az + 0.04], fov: 30 };
+      case 'hostB':
+        return { ...base, position: [bx - 0.18, 1.32, bz + 1.54], target: [bx, 1.15, bz + 0.04], fov: 30 };
+      case 'otsA':
+        return { ...base, position: [ax - 0.52, 1.38, az + 1.42], target: [bx, 1.14, bz + 0.02], fov: 33 };
+      case 'otsB':
+        return { ...base, position: [bx + 0.52, 1.38, bz + 1.42], target: [ax, 1.14, az + 0.02], fov: 33 };
+      case 'hero':
+        return { ...base, position: [-2.18, 1.56, 3.08], target: [0.05, 0.98, -0.18], fov: 42 };
+      case 'backWide':
+        return { ...base, position: [2.15, 2.18, 3.72], target: [0, 0.95, -0.15], fov: 45 };
+    }
+  }
 
   if (setId === 'daylight_loft') {
     switch (id) {
@@ -911,7 +950,6 @@ export function getCameraShotForSet(
     case 'otsB':
       return { ...base, position: [bx + 0.46, 1.36, bz + 1.32], target: [ax, 1.14, az + 0.04], fov: 32 };
     case 'hero':
-      // Framing directly across the illuminated 3D product pedestal toward the anchors!
       return { ...base, position: [-1.84, 1.36, 2.22], target: [-0.36, 0.96, 0.02], fov: 38 };
     case 'backWide':
       return { ...base, position: [1.62, 1.94, 3.12], target: [-0.24, 0.96, 0.04], fov: 41 };

@@ -27,10 +27,14 @@ test('getVisibleElementControlsForSet filters set-specific built-in groups accur
   const brandEls = getVisibleElementControlsForSet('brand_demo_stage').map((e) => e.key);
   assert.ok(brandEls.includes('productStage'));
   assert.ok(brandEls.includes('bookcase'));
+
+  const extEls = getVisibleElementControlsForSet('extended_stage').map((e) => e.key);
+  assert.ok(extEls.includes('desk'));
+  assert.ok(extEls.includes('productStage'));
 });
 
 test('resolveDecorPlacement prevents prop overlaps with seats, center desk, and sibling props', () => {
-  const sets: ActiveStudioSetId[] = ['curved_news', 'daylight_loft', 'brand_demo_stage'];
+  const sets: ActiveStudioSetId[] = ['curved_news', 'daylight_loft', 'brand_demo_stage', 'extended_stage'];
 
   for (const setId of sets) {
     const seats = getStudioAnchorPlacements(setId);
@@ -39,6 +43,9 @@ test('resolveDecorPlacement prevents prop overlaps with seats, center desk, and 
       { id: '2', kind: 'armchair', zone: 'right_front' },
       { id: '3', kind: 'plant', zone: 'left_back' },
       { id: '4', kind: 'product_display', zone: 'beside_desk_left' },
+      { id: '5', kind: 'lighting_unit', zone: 'extended_left', scale: 1.15, rotationOffsetDeg: 35, visible: true },
+      { id: '6', kind: 'shelving_unit', zone: 'extended_right', colorHex: '#3b2416' },
+      { id: '7', kind: 'wall_panel', zone: 'left_back' },
     ];
 
     const resolved: ResolvedPlacement[] = [];

@@ -1,0 +1,132 @@
+import type { Session, User } from '@supabase/supabase-js';
+import type { UserProfileSummary, UserRole, UserAccountStatus } from '../types/studio';
+import { isSupabaseConfigured, supabase } from './supabaseClient';
+
+export interface AuthSnapshot {
+  configured: boolean;
+  user: User | null;
+  profile: UserProfileSummary | null;
+  session: Session | null;
+  loading: boolean;
+}
+
+/**
+ * Google-only authentication service backed by Supabase Auth.
+ * Intentionally excludes email/password, phone, or manual signup forms.
+ * Roles (`owner` | `admin` | `user`) are loaded from `public.profiles` (protected by RLS + trigger).
+ */
+
+async function fetchUserProfile(user: User | null): Promise<UserProfileSummary | null> {
+  if (!supabase || !user) return null;
+  try {
+    const { data, error } = await supabase
+      .from('profiles')
+      .select('id, email, full_name, avatar_url, role, status')
+      .eq('id', user.id)
+      .maybeSingle();
+
+    if (error || !data) {
+      return {
+        id: user.id,
+        email: user.email ?? null,
+        fullName: (user.user_metadata?.full_name as string | undefined) ?? (user.user_metadata?.name as string | undefined) ?? null,
+        avatarUrl: (user.user_metadata?.avatar_url as string | undefined) ?? null,
+        role: 'user',
+        status: 'active',
+      };
+    }
+
+    return {
+      id: String(data.id),
+      email: data.email ? String(data.email) : user.email ?? null,
+      fullName: data.full_name ? String(data.full_name) : null,
+      avatarUrl: data.avatar_url ? String(data.avatar_url) : null,
+      role: (data.role as UserRole) || 'user',
+      status: (data.status as UserAccountStatus) || 'active',
+    };
+  } catch {
+    return {
+      id: user.id,
+      email: user.email ?? null,
+      fullName: null,
+      avatarUrl: null,
+      role: 'user',
+      status: 'active',
+    };
+  }
+}
+
+export async function signInWithGoogle(): Promise<{ error: string | null }> {
+  if (!supabase || !isSupabaseConfigured) {
+    return {
+      error:
+        'Supabase غير متصل بعد. أضف VITE_SUPABASE_URL و VITE_SUPABASE_ANON_KEY في إعدادات المشروع أولاً.',
+    };
+  }
+  const redirectTo =
+    typeof window !== 'undefined' ? `${window.location.origin}${window.location.pathname}` : undefined;
+  const { error } = await supabase.auth.signInWithOAuth({
+    provider: 'google',
+    options: {
+      redirectTo,
+      queryParams: {
+        prompt: 'select_account',
+      },
+    },
+  });
+  return { error: error ? error.message : null };
+}
+
+export async function signOut(): Promise<{ error: string | null }> {
+  if (!supabase) return { error: null };
+  const { error } = await supabase.auth.signOut();
+  return { error: error ? error.message : null };
+}
+
+export async function getCurrentUser(): Promise<User | null> {
+  if (!supabase) return null;
+  const { data } = await supabase.auth.getUser();
+  return data.user ?? null;
+}
+
+export function subscribeToAuthState(
+  onChange: (snapshot: AuthSnapshot) => void,
+): () => void {
+  if (!supabase || !isSupabaseConfigured) {
+    onChange({ configured: false, user: null, profile: null, session: null, loading: false });
+    return () => {};
+  }
+
+  let active = true;
+  const pushSession = async (session: Session | null) => {
+    const user = session?.user ?? null;
+    const profile = user ? await fetchUserProfile(user) : null;
+    if (!active) return;
+    onChange({
+      configured: true,
+      user,
+      profile,
+      session,
+      loading: false,
+    });
+  };
+
+  supabase.auth
+    .getSession()
+    .then(({ data }) => {
+      void pushSession(data.session ?? null);
+    })
+    .catch(() => {
+      if (!active) return;
+      onChange({ configured: true, user: null, profile: null, session: null, loading: false });
+    });
+
+  const { data: sub } = supabase.auth.onAuthStateChange((_event, session) => {
+    void pushSession(session ?? null);
+  });
+
+  return () => {
+    active = false;
+    sub.subscription.unsubscribe();
+  };
+}

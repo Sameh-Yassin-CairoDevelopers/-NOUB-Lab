@@ -1,5 +1,5 @@
 /**
- * 100% Free Browser-Native Broadcast Audio & Speech Engine for NOUB TV Studio.
+ * Free Browser-Native Broadcast Audio Engine for NOUB Studio.
  * - Zero cloud API calls, zero quotas, zero billing: works identically offline, on AI Studio, and on GitHub Pages.
  * - Routes crisp broadcast stings/chimes through Web Audio API (+ MediaRecorder tracks).
  * - Drives real-time anchor voice output via the browser's Web Speech API (window.speechSynthesis)
@@ -37,6 +37,8 @@ class BroadcastAudioEngine {
   private activeUtterance: SpeechSynthesisUtterance | null = null;
   private activeStartTimer: number | null = null;
   private activeDelayTimer: number | null = null;
+  private activeFileGain: GainNode | null = null;
+  private activeFileSource: AudioBufferSourceNode | null = null;
 
   constructor() {
     if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
@@ -364,30 +366,68 @@ class BroadcastAudioEngine {
     }
   }
 
+  setImportedAudioGain(gain: number, muted = false): void {
+    if (this.activeFileGain && this.ctx) {
+      const target = muted ? 0 : Math.max(0, Math.min(1.5, gain));
+      this.activeFileGain.gain.setTargetAtTime(target, this.ctx.currentTime, 0.03);
+    }
+  }
+
+  stopImportedAudioFile(): void {
+    if (this.activeFileSource) {
+      try {
+        this.activeFileSource.stop();
+      } catch {
+        // already stopped
+      }
+      this.activeFileSource = null;
+    }
+    if (this.activeFileGain) {
+      try {
+        this.activeFileGain.disconnect();
+      } catch {
+        // ignore
+      }
+      this.activeFileGain = null;
+    }
+  }
+
   /**
-   * Decodes and plays any local WAV/MP3/OGG voiceover file through Web Audio masterGain,
-   * guaranteeing the speech audio is embedded directly into the exported .webm recording.
+   * Decodes and plays any local WAV/MP3/OGG voiceover/music file through Web Audio masterGain,
+   * supporting gain, mute, and start offsetSec while routing cleanly into exported .webm audio.
    */
   async playLocalAudioFile(
     file: File,
     onProgress?: (progress01: number) => void,
     onEnded?: () => void,
+    options?: { gain?: number; offsetSec?: number; muted?: boolean },
   ): Promise<{ stop: () => void; durationSec: number } | null> {
     try {
       const ctx = this.ensureContext();
       if (!ctx || !this.masterGain) return null;
+      this.stopImportedAudioFile();
       const ab = await file.arrayBuffer();
       const buffer = await ctx.decodeAudioData(ab);
       const src = ctx.createBufferSource();
       src.buffer = buffer;
-      src.connect(this.masterGain);
+
+      const gainNode = ctx.createGain();
+      const targetGain = options?.muted ? 0 : Math.max(0, Math.min(1.5, options?.gain ?? 1.0));
+      gainNode.gain.value = targetGain;
+      src.connect(gainNode);
+      gainNode.connect(this.masterGain);
+      this.activeFileSource = src;
+      this.activeFileGain = gainNode;
+
+      const offsetSec = Math.max(0, Math.min(buffer.duration - 0.05, options?.offsetSec ?? 0));
+      const playableDur = Math.max(0.1, buffer.duration - offsetSec);
       const startedAt = performance.now();
       let stopped = false;
       let raf = 0;
 
       const tick = () => {
         if (stopped) return;
-        const p = Math.min(1, (performance.now() - startedAt) / (buffer.duration * 1000));
+        const p = Math.min(1, (performance.now() - startedAt) / (playableDur * 1000));
         onProgress?.(p);
         if (p < 1) {
           raf = requestAnimationFrame(tick);
@@ -399,9 +439,11 @@ class BroadcastAudioEngine {
         if (stopped) return;
         stopped = true;
         cancelAnimationFrame(raf);
+        if (this.activeFileSource === src) this.activeFileSource = null;
+        if (this.activeFileGain === gainNode) this.activeFileGain = null;
         onEnded?.();
       };
-      src.start();
+      src.start(0, offsetSec);
 
       return {
         durationSec: buffer.duration,
@@ -414,6 +456,8 @@ class BroadcastAudioEngine {
           } catch {
             // already stopped
           }
+          if (this.activeFileSource === src) this.activeFileSource = null;
+          if (this.activeFileGain === gainNode) this.activeFileGain = null;
         },
       };
     } catch {

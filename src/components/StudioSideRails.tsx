@@ -1,15 +1,21 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
+  BookOpen,
   Camera,
   ChevronDown,
   ChevronUp,
   Clapperboard,
+  Coins,
   Download,
+  Eye,
   EyeOff,
   Film,
   FlaskConical,
+  FolderKanban,
   ImagePlus,
   Layers,
+  LogIn,
+  LogOut,
   Mic,
   MicOff,
   Pause,
@@ -17,6 +23,7 @@ import {
   Plus,
   Radio,
   RotateCcw,
+  Shield,
   Smartphone,
   Sparkles,
   Square,
@@ -26,13 +33,17 @@ import {
   Video,
   Volume2,
   VolumeX,
+  Wand2,
   X,
 } from 'lucide-react';
 import type {
   ActiveDrawerId,
   ActiveStudioSetId,
+  AdminUserOverview,
   AnchorSlot,
   AnchorSlotConfig,
+  AudioTrackConfig,
+  AuditLogItem,
   BreakBumperType,
   BroadcastOverlayState,
   BroadcastSegment,
@@ -41,20 +52,35 @@ import type {
   ChairStyleSwapId,
   CharacterCandidateId,
   ComparisonCameraFocus,
+  CreditReservationItem,
+  CreditSummary,
+  CreditTransactionItem,
+  CustomCameraPreset,
   DecorAddKind,
   DecorElementKey,
   DecorPlacementZone,
   DeskFinishId,
   DeskShapeSwapId,
   DialogueBeat,
+  EpisodeRecord,
+  ExportQuality,
   FloorFinishId,
+  GraphicCue,
   LightingMoodId,
+  OperationCostDef,
+  ProductionMode,
+  ShowProgramRecord,
   ShowTheme,
   ShowThemeId,
   StudioConceptPreviewId,
+  StudioDecorItem,
   StudioDecorPreset,
   StudioDecorState,
+  StudioProjectRecord,
   StudioSnapshotItem,
+  StudioSpaceMode,
+  UserAccountStatus,
+  UserRole,
   WallToneId,
 } from '../types/studio';
 import {
@@ -73,7 +99,6 @@ import {
 } from '../studio/showCatalog';
 import {
   CHAIR_STYLE_OPTIONS,
-  DECOR_ADD_CATALOG,
   DESK_FINISH_OPTIONS,
   DESK_SHAPE_OPTIONS,
   FLOOR_FINISH_OPTIONS,
@@ -91,6 +116,16 @@ import {
 } from '../studio/characterComparisonData';
 import { ANCHOR_PERSONAS, getAnchorPersona } from '../studio/anchorCatalog';
 import { loadCutoutDataUrl } from '../studio/imageCutout';
+import {
+  COMPONENT_CATEGORIES,
+  type ComponentCategory,
+  type StudioComponentDef,
+} from '../studio/componentLibrary';
+import type { AuthSnapshot } from '../lib/authService';
+import { StudioDocsDrawer } from './StudioDocsDrawer';
+import { ProjectsDrawer } from './ProjectsDrawer';
+import { ProductionEngineDrawer } from './ProductionEngineDrawer';
+import { AdminDrawer, CreditsDrawer } from './CreditsAdminDrawer';
 import type { AudioMuxBenchmarkResult } from './BroadcastViewport';
 import { broadcastAudio } from '../studio/audioEngine';
 
@@ -118,10 +153,24 @@ export interface StudioSideRailsProps {
   onDeleteDecorPreset: (presetId: string) => void;
   onToggleDecorElement: (key: DecorElementKey, visible: boolean) => void;
   onShowAllDecorElements: () => void;
-  onAddDecorItem: (kind: DecorAddKind, zone: DecorPlacementZone, brandVariant?: '4b' | 'lambada' | 'noub') => void;
+  onAddDecorItem: (
+    kind: DecorAddKind,
+    zone: DecorPlacementZone,
+    brandVariant?: '4b' | 'lambada' | 'noub',
+    componentId?: string,
+  ) => void;
   onUpdateDecorItemZone: (id: string, zone: DecorPlacementZone) => void;
+  onUpdateDecorItem: (
+    id: string,
+    patch: Partial<Pick<StudioDecorItem, 'scale' | 'rotationOffsetDeg' | 'colorHex' | 'visible' | 'zone'>>,
+  ) => void;
   onRemoveDecorItem: (id: string) => void;
   onUpdateDecorSwaps: (patch: Partial<StudioDecorState['swaps']>) => void;
+  onChangeSpaceMode: (mode: StudioSpaceMode) => void;
+  componentLibrary: StudioComponentDef[];
+  authSnapshot: AuthSnapshot;
+  onSignInGoogle: () => void;
+  onSignOut: () => void;
   onResetDecor: () => void;
   comparisonMode: boolean;
   comparisonFocus: ComparisonCameraFocus;
@@ -181,6 +230,97 @@ export interface StudioSideRailsProps {
   onEnterZen: () => void;
   onRunAudioMuxBenchmark: () => Promise<AudioMuxBenchmarkResult | null>;
   onTestLocalAudioFile: (file: File) => Promise<void>;
+  // Phase 4: Projects / Programs / Episodes
+  projects: StudioProjectRecord[];
+  programs: ShowProgramRecord[];
+  episodes: EpisodeRecord[];
+  activeProjectId: string | null;
+  activeProgramId: string | null;
+  activeEpisodeId: string | null;
+  onSelectProject: (id: string | null) => void;
+  onSelectProgram: (id: string | null) => void;
+  onCreateProject: (input: { name: string; description: string; clientName: string }) => void;
+  onDeleteProject: (id: string) => void;
+  onCreateProgram: (input: {
+    studioProjectId: string;
+    title: string;
+    formatType: ShowProgramRecord['formatType'];
+  }) => void;
+  onCreateEpisode: (input: {
+    studioProjectId: string;
+    programId: string;
+    title: string;
+    projectType: EpisodeRecord['projectType'];
+  }) => void;
+  onSaveCurrentToEpisode: (episodeId?: string, titleOverride?: string) => void;
+  onLoadEpisode: (episodeId: string) => void;
+  onDeleteEpisode: (episodeId: string) => void;
+  onUpdateEpisodeStatus: (episodeId: string, status: EpisodeRecord['status']) => void;
+  // Phase 4: Production & Direction Engine
+  productionMode: ProductionMode;
+  onChangeProductionMode: (mode: ProductionMode) => void;
+  exportQuality: ExportQuality;
+  onChangeExportQuality: (q: ExportQuality) => void;
+  ideaBrief: string;
+  onChangeIdeaBrief: (text: string) => void;
+  onGenerateScriptFromIdea: (forceReplaceApproved?: boolean) => boolean;
+  onToggleSegmentApproval: (segId: string) => void;
+  onToggleAllScriptApproval: (approved: boolean) => void;
+  onRunStandardAutoDirection: () => void;
+  onUpdateSegmentMeta: (
+    segId: string,
+    patch: Partial<Pick<BroadcastSegment, 'headline' | 'subhead' | 'transitionType' | 'lightingMoodOverride'>>,
+  ) => void;
+  cameraPresets: CustomCameraPreset[];
+  onCaptureCustomCameraPreset: (name: string) => void;
+  onApplyCustomCameraPreset: (preset: CustomCameraPreset) => void;
+  onBindCameraPresetToBeat: (preset: CustomCameraPreset, segId: string, beatId: string) => void;
+  onDeleteCustomCameraPreset: (presetId: string) => void;
+  graphicsCues: GraphicCue[];
+  previewCueId: string | null;
+  onPreviewCue: (cueId: string | null) => void;
+  onAddGraphicCue: (cue: Omit<GraphicCue, 'id'>) => void;
+  onUpdateGraphicCue: (id: string, patch: Partial<GraphicCue>) => void;
+  onDeleteGraphicCue: (id: string) => void;
+  audioMeta: AudioTrackConfig | null;
+  onImportLocalAudio: (file: File) => Promise<void>;
+  onUpdateAudioMeta: (patch: Partial<AudioTrackConfig>) => void;
+  onPlayImportedAudio: () => Promise<void>;
+  onStopImportedAudio: () => void;
+  // Phase 4: Credits & Admin
+  creditSummary: CreditSummary;
+  creditIsLiveDb: boolean;
+  operationCosts: OperationCostDef[];
+  creditTransactions: CreditTransactionItem[];
+  creditReservations: CreditReservationItem[];
+  onRefreshCredits: () => void;
+  onAdminLoadUsers: () => Promise<{ users: AdminUserOverview[]; error: string | null }>;
+  onAdminLoadAuditLogs: () => Promise<AuditLogItem[]>;
+  onAdminAdjustCredits: (params: {
+    targetUserId: string;
+    delta: number;
+    reason: string;
+  }) => Promise<{ error: string | null }>;
+  onAdminUpdateLimits: (params: {
+    targetUserId: string;
+    dailyLimit: number | null;
+    weeklyLimit: number | null;
+    monthlyLimit: number | null;
+    lowBalanceThreshold: number;
+    isFrozen: boolean;
+  }) => Promise<{ error: string | null }>;
+  onAdminUpdateRole: (params: {
+    targetUserId: string;
+    role: UserRole;
+    status: UserAccountStatus;
+  }) => Promise<{ error: string | null }>;
+  onAdminUpsertCost: (params: {
+    operationKey: string;
+    creditsPerUnit: number;
+    isBillable: boolean;
+    isActive: boolean;
+  }) => Promise<{ error: string | null }>;
+  onNotify: (msg: string) => void;
 }
 
 function formatTimer(sec: number): string {
@@ -264,8 +404,14 @@ export const StudioSideRails: React.FC<StudioSideRailsProps> = (props) => {
     onShowAllDecorElements,
     onAddDecorItem,
     onUpdateDecorItemZone,
+    onUpdateDecorItem,
     onRemoveDecorItem,
     onUpdateDecorSwaps,
+    onChangeSpaceMode,
+    componentLibrary,
+    authSnapshot,
+    onSignInGoogle,
+    onSignOut,
     onResetDecor,
     comparisonMode,
     comparisonFocus,
@@ -337,9 +483,16 @@ export const StudioSideRails: React.FC<StudioSideRailsProps> = (props) => {
   const [audioCaps, setAudioCaps] = useState(() => broadcastAudio.inspectCapabilities());
   const [studioTab, setStudioTab] = useState<'layouts' | 'elements' | 'add' | 'furniture'>('layouts');
   const [selectedAddKind, setSelectedAddKind] = useState<DecorAddKind>('ad_banner');
+  const [selectedAddComponentId, setSelectedAddComponentId] = useState<string | undefined>('banner_standee');
+  const [selectedCategoryFilter, setSelectedCategoryFilter] = useState<'all' | ComponentCategory>('all');
   const [selectedAddZone, setSelectedAddZone] = useState<DecorPlacementZone>('right_front');
-  const [selectedBannerBrand, setSelectedBannerBrand] = useState<'4b' | 'lambada' | 'noub'>('4b');
+  const [selectedBannerBrand, setSelectedBannerBrand] = useState<'4b' | 'lambada' | 'noub'>('noub');
   const [presetNameInput, setPresetNameInput] = useState('');
+
+  const filteredComponents =
+    selectedCategoryFilter === 'all'
+      ? componentLibrary
+      : componentLibrary.filter((c) => c.category === selectedCategoryFilter);
 
   const activeSetId: ActiveStudioSetId =
     studioPreview !== 'none' ? studioPreview : show.layoutId;
@@ -375,7 +528,17 @@ export const StudioSideRails: React.FC<StudioSideRailsProps> = (props) => {
   const hostBPersona = getAnchorPersona(slotB.personaId);
 
   const drawerSide: 'left' | 'right' =
-    activeDrawer === 'director' || activeDrawer === 'sponsor' ? 'left' : 'right';
+    activeDrawer === 'director' ||
+    activeDrawer === 'sponsor' ||
+    activeDrawer === 'credits' ||
+    activeDrawer === 'admin'
+      ? 'left'
+      : 'right';
+
+  const canSeeAdmin =
+    !authSnapshot.configured ||
+    authSnapshot.profile?.role === 'owner' ||
+    authSnapshot.profile?.role === 'admin';
 
   const handleLogoFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -400,6 +563,22 @@ export const StudioSideRails: React.FC<StudioSideRailsProps> = (props) => {
         <RailButton
           side="right"
           accentHex={show.accentHex}
+          active={activeDrawer === 'projects'}
+          label={isAr ? 'المشاريع والحلقات' : 'Projects & Episodes'}
+          icon={<FolderKanban className="w-5 h-5" />}
+          onClick={() => onToggleDrawer('projects')}
+        />
+        <RailButton
+          side="right"
+          accentHex={show.accentHex}
+          active={activeDrawer === 'production'}
+          label={isAr ? 'محرك الإنتاج والإخراج' : 'Production & Direction'}
+          icon={<Wand2 className="w-5 h-5" />}
+          onClick={() => onToggleDrawer('production')}
+        />
+        <RailButton
+          side="right"
+          accentHex={show.accentHex}
           active={activeDrawer === 'script'}
           label={isAr ? 'مانشيتات والحوار' : 'Storyboard & Script'}
           icon={<Film className="w-5 h-5" />}
@@ -409,7 +588,7 @@ export const StudioSideRails: React.FC<StudioSideRailsProps> = (props) => {
           side="right"
           accentHex={show.accentHex}
           active={activeDrawer === 'studio'}
-          label={isAr ? 'الاستوديوهات والبرامج (5 مواقع / 10 برامج)' : 'Studios & Shows'}
+          label={isAr ? 'الاستوديوهات والديكور' : 'Studios & Decor'}
           icon={<Layers className="w-5 h-5" />}
           onClick={() => onToggleDrawer('studio')}
         />
@@ -417,9 +596,17 @@ export const StudioSideRails: React.FC<StudioSideRailsProps> = (props) => {
           side="right"
           accentHex={show.accentHex}
           active={activeDrawer === 'anchors'}
-          label={isAr ? 'المذيعون (12 شخصية)' : 'Anchors (12 Real Models)'}
+          label={isAr ? 'المذيعون (12 شخصية)' : 'Anchors (12 Models)'}
           icon={<Users className="w-5 h-5" />}
           onClick={() => onToggleDrawer('anchors')}
+        />
+        <RailButton
+          side="right"
+          accentHex={show.accentHex}
+          active={activeDrawer === 'docs'}
+          label={isAr ? 'الدليل والمساعدة' : 'Docs & Help'}
+          icon={<BookOpen className="w-4 h-4" />}
+          onClick={() => onToggleDrawer('docs')}
         />
         <div className="w-6 h-px bg-slate-600/50 my-0.5" />
         <RailButton
@@ -448,10 +635,28 @@ export const StudioSideRails: React.FC<StudioSideRailsProps> = (props) => {
           side="left"
           accentHex={show.accentHex}
           active={activeDrawer === 'sponsor'}
-          label={isAr ? 'الشاشة والسبونسر 4B' : 'Overlays & 4B Sponsor'}
+          label={isAr ? 'الشاشة والشعارات' : 'Overlays & Logos'}
           icon={<Sparkles className="w-5 h-5" />}
           onClick={() => onToggleDrawer('sponsor')}
         />
+        <RailButton
+          side="left"
+          accentHex={show.accentHex}
+          active={activeDrawer === 'credits'}
+          label={isAr ? 'النقاط والاستهلاك' : 'Credits & Usage'}
+          icon={<Coins className="w-5 h-5" />}
+          onClick={() => onToggleDrawer('credits')}
+        />
+        {canSeeAdmin && (
+          <RailButton
+            side="left"
+            accentHex={show.accentHex}
+            active={activeDrawer === 'admin'}
+            label={isAr ? 'إدارة المنصة' : 'Admin Console'}
+            icon={<Shield className="w-5 h-5" />}
+            onClick={() => onToggleDrawer('admin')}
+          />
+        )}
         <div className="w-6 h-px bg-slate-600/50 my-0.5" />
         <RailButton
           side="left"
@@ -502,7 +707,7 @@ export const StudioSideRails: React.FC<StudioSideRailsProps> = (props) => {
       {activeDrawer && (
         <section
           dir={isAr ? 'rtl' : 'ltr'}
-          className={`fixed top-3 bottom-3 z-40 w-[min(410px,calc(100vw-84px))] rounded-2xl bg-[#071120]/92 backdrop-blur-xl border border-slate-700/80 shadow-2xl flex flex-col overflow-hidden ${
+          className={`fixed top-3 bottom-12 z-40 w-[min(410px,calc(100vw-84px))] rounded-2xl bg-[#071120]/92 backdrop-blur-xl border border-slate-700/80 shadow-2xl flex flex-col overflow-hidden ${
             drawerSide === 'right' ? 'right-16' : 'left-16'
           }`}
         >
@@ -514,11 +719,16 @@ export const StudioSideRails: React.FC<StudioSideRailsProps> = (props) => {
                 style={{ backgroundColor: show.accentHex }}
               />
               <h2 className="text-sm font-extrabold text-white truncate">
+                {activeDrawer === 'projects' && (isAr ? 'المشاريع والبرامج والحلقات' : 'Projects, Programs & Episodes')}
+                {activeDrawer === 'production' && (isAr ? 'محرك الإنتاج والإخراج' : 'Production & Direction Engine')}
                 {activeDrawer === 'script' && (isAr ? 'مانشيتات والحوار' : 'Storyboard & Script')}
-                {activeDrawer === 'studio' && (isAr ? 'الاستوديوهات والبرامج' : 'Studios & Shows')}
-                {activeDrawer === 'anchors' && (isAr ? 'المذيعون والأصوات' : 'Anchors & Voices')}
-                {activeDrawer === 'director' && (isAr ? 'الكاميرا والإخراج' : 'Camera & Directing')}
-                {activeDrawer === 'sponsor' && (isAr ? 'الشاشة والسبونسر 4B' : 'Overlays & 4B Sponsor')}
+                {activeDrawer === 'studio' && (isAr ? 'الاستوديوهات والديكور' : 'Studios & Decor')}
+                {activeDrawer === 'anchors' && (isAr ? 'المذيعون' : 'Anchors')}
+                {activeDrawer === 'director' && (isAr ? 'الكاميرا والصوت والإخراج' : 'Camera, Audio & Directing')}
+                {activeDrawer === 'sponsor' && (isAr ? 'الشاشة والشعارات' : 'Overlays & Brand Samples')}
+                {activeDrawer === 'credits' && (isAr ? 'رصيد النقاط والاستهلاك' : 'Credits & Usage Policy')}
+                {activeDrawer === 'admin' && (isAr ? 'إدارة المنصة والصلاحيات' : 'Platform Admin & RBAC')}
+                {activeDrawer === 'docs' && (isAr ? 'دليل NOUB Studio' : 'NOUB Studio Guide')}
               </h2>
             </div>
             <button
@@ -980,15 +1190,49 @@ export const StudioSideRails: React.FC<StudioSideRailsProps> = (props) => {
                 {studioTab === 'layouts' && (
                   <div className="space-y-3.5">
                     <div className="p-3 rounded-xl bg-[#0b192c] border border-amber-400/55 space-y-2.5">
+                      {/* Standard vs Extended Space Mode Toggle */}
+                      <div className="flex items-center justify-between gap-2 pb-2 border-b border-slate-700/70">
+                        <div className="min-w-0">
+                          <div className="text-[11px] font-extrabold text-white">
+                            {isAr ? 'نمط مساحة الاستوديو' : 'Studio Space Mode'}
+                          </div>
+                          <div className="text-[10px] text-slate-400">
+                            {isAr ? 'الممتد يوسّع الأرضية ويفتح جناحين إضافيين' : 'Extended widens stage & opens wing zones'}
+                          </div>
+                        </div>
+                        <div className="flex rounded-lg bg-slate-950 p-0.5 border border-slate-700 shrink-0">
+                          {(['standard', 'extended'] as const).map((m) => (
+                            <button
+                              key={m}
+                              type="button"
+                              onClick={() => onChangeSpaceMode(m)}
+                              className={`px-2 py-1 rounded-md text-[10px] font-extrabold transition-colors ${
+                                (decorState.spaceMode ?? 'standard') === m
+                                  ? 'bg-sky-400 text-slate-950'
+                                  : 'text-slate-300 hover:text-white'
+                              }`}
+                            >
+                              {m === 'standard'
+                                ? isAr
+                                  ? 'قياسي'
+                                  : 'Standard'
+                                : isAr
+                                  ? 'ممتد'
+                                  : 'Extended'}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+
                       <div className="flex items-center justify-between gap-2">
                         <div>
                           <div className="text-xs font-extrabold text-amber-300">
-                            {isAr ? 'معاينة التصاميم المعمارية (A و C — تباين مطوّر)' : 'Architectural Previews (A & C v2 Contrast)'}
+                            {isAr ? 'التصاميم المعمارية (A / C / E)' : 'Architectural Layouts (A / C / E)'}
                           </div>
                           <div className="text-[10px] text-slate-300 mt-0.5">
                             {isAr
-                              ? 'توازن لوني متباين بدون المساس بالاستوديوهات الخمسة الحالية'
-                              : 'Balanced material contrast with full non-destructive revert'}
+                              ? 'تباين لوني ومعماري مع إمكانية الرجوع للوضع الأصلي'
+                              : 'Distinct architectural contrast with safe revert'}
                           </div>
                         </div>
                         {studioPreview !== 'none' && (
@@ -1217,26 +1461,64 @@ export const StudioSideRails: React.FC<StudioSideRailsProps> = (props) => {
                   </div>
                 )}
 
-                {/* -------- SUB-TAB 3: SMART COLLISION-FREE ADD PROP & ZONE PICKER -------- */}
+                {/* -------- SUB-TAB 3: EXTENSIBLE COMPONENT LIBRARY & TRANSFORMS -------- */}
                 {studioTab === 'add' && (
                   <div className="space-y-3">
                     <div className="p-3 rounded-xl bg-slate-900/85 border border-slate-700/80 space-y-2.5">
-                      <div className="text-xs font-extrabold text-amber-300">
-                        {isAr ? '1) اختر نوع العنصر المتوافق مع الاستوديو' : '1) Choose Studio-Compatible Prop'}
+                      <div className="flex items-center justify-between">
+                        <div className="text-xs font-extrabold text-amber-300">
+                          {isAr ? '1) مكتبة عناصر الاستوديو' : '1) Studio Component Library'}
+                        </div>
+                        <span className="text-[10px] text-slate-400 tabular-nums">
+                          {componentLibrary.length} {isAr ? 'عنصر' : 'items'}
+                        </span>
                       </div>
-                      <div className="grid grid-cols-2 gap-1.5">
-                        {DECOR_ADD_CATALOG.map((item) => {
-                          const isSelected = selectedAddKind === item.kind;
-                          const isRec = item.recommendedSets.includes(activeSetId);
+
+                      {/* Category filter chips across 9 component categories */}
+                      <div className="flex gap-1 overflow-x-auto pb-1">
+                        <button
+                          type="button"
+                          onClick={() => setSelectedCategoryFilter('all')}
+                          className={`px-2 py-1 rounded-md text-[10px] font-bold whitespace-nowrap shrink-0 border ${
+                            selectedCategoryFilter === 'all'
+                              ? 'bg-amber-400 text-slate-950 border-amber-200'
+                              : 'bg-slate-950 text-slate-300 border-slate-800'
+                          }`}
+                        >
+                          {isAr ? 'الكل' : 'All'}
+                        </button>
+                        {COMPONENT_CATEGORIES.map((cat) => (
+                          <button
+                            key={cat.id}
+                            type="button"
+                            onClick={() => setSelectedCategoryFilter(cat.id)}
+                            className={`px-2 py-1 rounded-md text-[10px] font-bold whitespace-nowrap shrink-0 border ${
+                              selectedCategoryFilter === cat.id
+                                ? 'bg-amber-400 text-slate-950 border-amber-200'
+                                : 'bg-slate-950 text-slate-300 border-slate-800'
+                            }`}
+                          >
+                            {isAr ? cat.labelAr : cat.labelEn}
+                          </button>
+                        ))}
+                      </div>
+
+                      <div className="grid grid-cols-2 gap-1.5 max-h-56 overflow-y-auto pe-0.5">
+                        {filteredComponents.map((comp) => {
+                          const isSelected = selectedAddComponentId === comp.id || (!selectedAddComponentId && selectedAddKind === comp.kind);
+                          const isRec = comp.recommendedSets.includes(activeSetId);
                           return (
                             <button
-                              key={item.kind}
+                              key={comp.id}
                               type="button"
                               onClick={() => {
-                                setSelectedAddKind(item.kind);
-                                const allowed = getAllowedZonesForKind(item.kind);
-                                if (!allowed.some((z) => z.id === selectedAddZone) && allowed[0]) {
-                                  setSelectedAddZone(allowed[0].id);
+                                setSelectedAddComponentId(comp.id);
+                                setSelectedAddKind(comp.kind);
+                                const allowed = comp.allowedZones.length > 0
+                                  ? comp.allowedZones
+                                  : getAllowedZonesForKind(comp.kind).map((z) => z.id);
+                                if (!allowed.includes(selectedAddZone) && allowed[0]) {
+                                  setSelectedAddZone(allowed[0]);
                                 }
                               }}
                               className={`text-start p-2 rounded-lg border transition-colors ${
@@ -1246,17 +1528,16 @@ export const StudioSideRails: React.FC<StudioSideRailsProps> = (props) => {
                               }`}
                             >
                               <div className="text-[11px] font-extrabold truncate">
-                                {isAr ? item.labelAr : item.labelEn}
+                                {isAr ? comp.nameAr : comp.nameEn}
                               </div>
-                              <div className={`text-[9px] mt-0.5 truncate ${isRec ? 'text-emerald-300 font-bold' : 'text-slate-400'}`}>
-                                {isRec
-                                  ? isAr
-                                    ? '★ موصى به هنا'
-                                    : '★ Recommended here'
-                                  : isAr
-                                    ? 'متوافق عام'
-                                    : 'Studio compatible'}
+                              <div className="text-[9px] font-mono text-slate-400 mt-0.5">
+                                {comp.dimensionsM.w.toFixed(1)}×{comp.dimensionsM.h.toFixed(1)}×{comp.dimensionsM.d.toFixed(1)}m
                               </div>
+                              {isRec && (
+                                <div className="text-[9px] mt-0.5 truncate text-emerald-300 font-bold">
+                                  {isAr ? 'مناسب لهذا الاستوديو' : 'Recommended'}
+                                </div>
+                              )}
                             </button>
                           );
                         })}
@@ -1265,13 +1546,13 @@ export const StudioSideRails: React.FC<StudioSideRailsProps> = (props) => {
                       {selectedAddKind === 'ad_banner' && (
                         <div className="space-y-1">
                           <span className="text-[10px] font-bold text-slate-400 block">
-                            {isAr ? 'العلامة التجارية على البانر:' : 'Banner Brand Content:'}
+                            {isAr ? 'محتوى البانر (بيانات تجريبية قابلة للاستبدال):' : 'Banner Content (removable samples):'}
                           </span>
                           <div className="grid grid-cols-3 gap-1">
                             {([
-                              ['4b', '4B Smart'],
-                              ['lambada', isAr ? 'لمبادا' : 'Lambada'],
-                              ['noub', 'NOUB TV'],
+                              ['noub', 'NOUB Studio'],
+                              ['4b', isAr ? 'تجريبي: 4B' : 'Demo: 4B'],
+                              ['lambada', isAr ? 'تجريبي: لمبادا' : 'Demo: Lambada'],
                             ] as const).map(([bv, label]) => (
                               <button
                                 key={bv}
@@ -1292,7 +1573,7 @@ export const StudioSideRails: React.FC<StudioSideRailsProps> = (props) => {
 
                       <div className="space-y-1.5">
                         <div className="text-xs font-extrabold text-sky-300">
-                          {isAr ? '2) اختر المكان الدلالي (مضاد للتداخل تلقائياً)' : '2) Choose Spatial Zone (Collision-Safe)'}
+                          {isAr ? '2) الموضع داخل الاستوديو (مع منع التداخل)' : '2) Placement Zone (Collision-Safe)'}
                         </div>
                         <div className="grid grid-cols-2 gap-1.5">
                           {getAllowedZonesForKind(selectedAddKind).map((z) => {
@@ -1322,22 +1603,23 @@ export const StudioSideRails: React.FC<StudioSideRailsProps> = (props) => {
                             selectedAddKind,
                             selectedAddZone,
                             selectedAddKind === 'ad_banner' ? selectedBannerBrand : undefined,
+                            selectedAddComponentId,
                           )
                         }
                         className="w-full py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-black flex items-center justify-center gap-1.5 shadow"
                       >
                         <Plus className="w-4 h-4" />
-                        <span>{isAr ? 'إضافة العنصر للاستوديو الآن' : 'Add Element to Studio'}</span>
+                        <span>{isAr ? 'إضافة العنصر للاستوديو' : 'Add Item to Studio'}</span>
                       </button>
                     </div>
 
-                    {/* Active Added Props List */}
+                    {/* Active Placed Items with Scale / Rotation / Color / Show-Hide / Delete */}
                     <div className="space-y-1.5">
                       <div className="flex items-center justify-between text-[11px] font-extrabold text-slate-300">
                         <span>
                           {isAr
                             ? `العناصر المضافة (${decorState.addedItems.length})`
-                            : `Placed Custom Items (${decorState.addedItems.length})`}
+                            : `Placed Items (${decorState.addedItems.length})`}
                         </span>
                         {decorState.addedItems.length > 0 && (
                           <button
@@ -1353,34 +1635,51 @@ export const StudioSideRails: React.FC<StudioSideRailsProps> = (props) => {
                       {decorState.addedItems.length === 0 ? (
                         <div className="text-[10px] text-slate-400 bg-slate-950/60 border border-slate-800 rounded-lg p-2.5 text-center">
                           {isAr
-                            ? 'لم يتم إضافة عناصر بعد — اختر نوع العنصر وموضعه واضغط إضافة.'
-                            : 'No custom props placed yet — select a prop and zone above.'}
+                            ? 'لم يتم إضافة عناصر بعد — اختر عنصراً وموضعاً ثم اضغط إضافة.'
+                            : 'No items placed yet — choose an item and zone above.'}
                         </div>
                       ) : (
                         (() => {
                           const resolvedList: ResolvedPlacement[] = [];
                           return decorState.addedItems.map((it) => {
                             const meta = getDecorAddMeta(it.kind);
+                            const compDef = componentLibrary.find((c) => c.id === it.componentId) || componentLibrary.find((c) => c.kind === it.kind);
+                            const isVisible = it.visible !== false;
                             const res = resolveDecorPlacement(it, resolvedList, activeSetId);
-                            resolvedList.push(res);
+                            if (isVisible) resolvedList.push(res);
                             return (
                               <div
                                 key={it.id}
-                                className="p-2 rounded-xl bg-slate-900/80 border border-slate-700/80 space-y-1.5"
+                                className={`p-2.5 rounded-xl border space-y-2 ${
+                                  isVisible
+                                    ? 'bg-slate-900/85 border-slate-700/80'
+                                    : 'bg-slate-950/70 border-slate-800 opacity-75'
+                                }`}
                               >
                                 <div className="flex items-center justify-between gap-2">
                                   <span className="text-[11px] font-extrabold text-white truncate">
-                                    {isAr ? meta.labelAr : meta.labelEn}
-                                    {it.brandVariant ? ` (${it.brandVariant.toUpperCase()})` : ''}
+                                    {isAr ? compDef?.nameAr || meta.labelAr : compDef?.nameEn || meta.labelEn}
                                   </span>
-                                  <button
-                                    type="button"
-                                    onClick={() => onRemoveDecorItem(it.id)}
-                                    className="p-1 rounded text-slate-400 hover:text-red-400"
-                                  >
-                                    <Trash2 className="w-3.5 h-3.5" />
-                                  </button>
+                                  <div className="flex items-center gap-1 shrink-0">
+                                    <button
+                                      type="button"
+                                      onClick={() => onUpdateDecorItem(it.id, { visible: !isVisible })}
+                                      title={isVisible ? (isAr ? 'إخفاء' : 'Hide') : isAr ? 'إظهار' : 'Show'}
+                                      className="p-1 rounded text-slate-300 hover:bg-slate-800"
+                                    >
+                                      {isVisible ? <Eye className="w-3.5 h-3.5" /> : <EyeOff className="w-3.5 h-3.5" />}
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => onRemoveDecorItem(it.id)}
+                                      title={isAr ? 'حذف' : 'Delete'}
+                                      className="p-1 rounded text-slate-400 hover:text-red-400"
+                                    >
+                                      <Trash2 className="w-3.5 h-3.5" />
+                                    </button>
+                                  </div>
                                 </div>
+
                                 <div className="flex items-center gap-1.5">
                                   <select
                                     value={it.zone}
@@ -1395,12 +1694,78 @@ export const StudioSideRails: React.FC<StudioSideRailsProps> = (props) => {
                                       </option>
                                     ))}
                                   </select>
-                                  {res.adjustedForCollision && (
+                                  {res.adjustedForCollision && isVisible && (
                                     <span className="text-[9px] text-amber-300 font-bold shrink-0">
-                                      {isAr ? 'مُزاح تلقائياً لمنع التصادم' : 'Auto-nudged'}
+                                      {isAr ? 'مُزاح' : 'Nudged'}
                                     </span>
                                   )}
                                 </div>
+
+                                <div className="grid grid-cols-2 gap-2 text-[10px] text-slate-300">
+                                  <label className="space-y-0.5">
+                                    <div className="flex justify-between">
+                                      <span>{isAr ? 'الحجم' : 'Scale'}</span>
+                                      <span className="tabular-nums font-bold">{(it.scale ?? 1).toFixed(2)}×</span>
+                                    </div>
+                                    <input
+                                      type="range"
+                                      min={0.6}
+                                      max={1.6}
+                                      step={0.05}
+                                      value={it.scale ?? 1}
+                                      onChange={(e) =>
+                                        onUpdateDecorItem(it.id, { scale: Number(e.target.value) })
+                                      }
+                                      className="neuro-slider"
+                                    />
+                                  </label>
+                                  <label className="space-y-0.5">
+                                    <div className="flex justify-between">
+                                      <span>{isAr ? 'الدوران' : 'Rotate'}</span>
+                                      <span className="tabular-nums font-bold">{it.rotationOffsetDeg ?? 0}°</span>
+                                    </div>
+                                    <input
+                                      type="range"
+                                      min={-180}
+                                      max={180}
+                                      step={5}
+                                      value={it.rotationOffsetDeg ?? 0}
+                                      onChange={(e) =>
+                                        onUpdateDecorItem(it.id, { rotationOffsetDeg: Number(e.target.value) })
+                                      }
+                                      className="neuro-slider"
+                                    />
+                                  </label>
+                                </div>
+
+                                {compDef && compDef.availableColors.length > 0 && (
+                                  <div className="flex items-center gap-1.5 pt-0.5">
+                                    <span className="text-[9px] text-slate-400">{isAr ? 'اللون:' : 'Color:'}</span>
+                                    <button
+                                      type="button"
+                                      onClick={() => onUpdateDecorItem(it.id, { colorHex: undefined })}
+                                      className={`px-1.5 py-0.5 rounded text-[9px] border ${
+                                        !it.colorHex
+                                          ? 'border-amber-400 text-amber-200 bg-slate-800'
+                                          : 'border-slate-700 text-slate-400'
+                                      }`}
+                                    >
+                                      {isAr ? 'افتراضي' : 'Default'}
+                                    </button>
+                                    {compDef.availableColors.map((hex) => (
+                                      <button
+                                        key={hex}
+                                        type="button"
+                                        onClick={() => onUpdateDecorItem(it.id, { colorHex: hex })}
+                                        aria-label={hex}
+                                        className={`w-4 h-4 rounded-full border ${
+                                          it.colorHex === hex ? 'border-white scale-110' : 'border-slate-600'
+                                        }`}
+                                        style={{ backgroundColor: hex }}
+                                      />
+                                    ))}
+                                  </div>
+                                )}
                               </div>
                             );
                           });
@@ -1817,8 +2182,8 @@ export const StudioSideRails: React.FC<StudioSideRailsProps> = (props) => {
                                 ? 'جارٍ التشغيل...'
                                 : 'Speaking...'
                               : isAr
-                                ? `معاينة الصوت (${p.ttsVoice})`
-                                : `Preview (${p.ttsVoice})`}
+                                ? 'معاينة صوت المتصفح'
+                                : 'Browser preview'}
                           </span>
                         </button>
                       </div>
@@ -2021,8 +2386,8 @@ export const StudioSideRails: React.FC<StudioSideRailsProps> = (props) => {
                         setAudioCaps(caps);
                         broadcastAudio.speakBrowser({
                           text: isAr
-                            ? 'اختبار صوت استوديو نوب لاب باللهجة المصرية.'
-                            : 'NOUB Lab Studio audio verification test.',
+                            ? 'اختبار صوت NOUB Studio عبر المتصفح.'
+                            : 'NOUB Studio audio verification test.',
                           lang: isAr ? 'ar' : 'en',
                           gender: 'female',
                           pitch: 1.0,
@@ -2164,11 +2529,11 @@ export const StudioSideRails: React.FC<StudioSideRailsProps> = (props) => {
             {/* ================= TAB: OVERLAYS & 4B SPONSOR ================= */}
             {activeDrawer === 'sponsor' && (
               <div className="space-y-3.5">
-                {/* 4B Sponsor Brand Card */}
+                {/* Demo Sponsor Card (Removable / Replaceable Sample Data) */}
                 <div className="p-3 rounded-xl bg-[#0b192c] border border-amber-400/50 space-y-2.5">
                   <div className="flex items-center justify-between">
                     <span className="text-xs font-extrabold text-amber-300">
-                      {isAr ? 'الراعي الرسمي: فور بي 4B' : 'Official Sponsor: 4B'}
+                      {isAr ? 'شعار راعي تجريبي (قابل للاستبدال)' : 'Sample Sponsor Logo (Removable)'}
                     </span>
                     <button
                       type="button"
@@ -2281,7 +2646,7 @@ export const StudioSideRails: React.FC<StudioSideRailsProps> = (props) => {
                   {([
                     ['showLowerThird', isAr ? 'الشريط الإخباري' : 'Lower-Third'],
                     ['showTicker', isAr ? 'الشريط المتحرك' : 'News Ticker'],
-                    ['showChannelBug', isAr ? 'شعار NOUB TV' : 'Channel Bug'],
+                    ['showChannelBug', isAr ? 'شعار NOUB Studio' : 'NOUB Studio Bug'],
                     ['liveBadge', isAr ? 'شارة مباشر' : 'LIVE Badge'],
                   ] as const).map(([key, label]) => (
                     <button
@@ -2338,6 +2703,158 @@ export const StudioSideRails: React.FC<StudioSideRailsProps> = (props) => {
                     className="w-full px-2.5 py-1.5 rounded-lg bg-[#050c17] border border-slate-700 text-xs text-slate-200 resize-none"
                   />
                 </div>
+              </div>
+            )}
+
+            {/* ================= TAB: PROJECTS / PROGRAMS / EPISODES ================= */}
+            {activeDrawer === 'projects' && (
+              <ProjectsDrawer
+                lang={lang}
+                accentHex={show.accentHex}
+                activeSetId={activeSetId}
+                isCloudSynced={Boolean(authSnapshot.configured && authSnapshot.user?.id)}
+                projects={props.projects}
+                programs={props.programs}
+                episodes={props.episodes}
+                activeProjectId={props.activeProjectId}
+                activeProgramId={props.activeProgramId}
+                activeEpisodeId={props.activeEpisodeId}
+                onSelectProject={props.onSelectProject}
+                onSelectProgram={props.onSelectProgram}
+                onCreateProject={props.onCreateProject}
+                onDeleteProject={props.onDeleteProject}
+                onCreateProgram={props.onCreateProgram}
+                onCreateEpisode={props.onCreateEpisode}
+                onSaveCurrentToEpisode={props.onSaveCurrentToEpisode}
+                onLoadEpisode={props.onLoadEpisode}
+                onDeleteEpisode={props.onDeleteEpisode}
+                onUpdateEpisodeStatus={props.onUpdateEpisodeStatus}
+              />
+            )}
+
+            {/* ================= TAB: PRODUCTION & DIRECTION ENGINE ================= */}
+            {activeDrawer === 'production' && (
+              <ProductionEngineDrawer
+                lang={lang}
+                accentHex={show.accentHex}
+                activeSetId={activeSetId}
+                productionMode={props.productionMode}
+                onChangeProductionMode={props.onChangeProductionMode}
+                exportQuality={props.exportQuality}
+                onChangeExportQuality={props.onChangeExportQuality}
+                ideaBrief={props.ideaBrief}
+                onChangeIdeaBrief={props.onChangeIdeaBrief}
+                segments={segments}
+                activeSegIdx={activeSegIdx}
+                activeBeatIdx={activeBeatIdx}
+                speechRate={speechRate}
+                scriptApprovedAny={segments.some((s) => s.scriptApproved)}
+                onGenerateScriptFromIdea={props.onGenerateScriptFromIdea}
+                onToggleSegmentApproval={props.onToggleSegmentApproval}
+                onToggleAllScriptApproval={props.onToggleAllScriptApproval}
+                onRunStandardAutoDirection={props.onRunStandardAutoDirection}
+                onUpdateSegmentMeta={props.onUpdateSegmentMeta}
+                onUpdateBeat={onUpdateBeat}
+                cameraPresets={props.cameraPresets}
+                onCaptureCustomCameraPreset={props.onCaptureCustomCameraPreset}
+                onApplyCustomCameraPreset={props.onApplyCustomCameraPreset}
+                onBindCameraPresetToBeat={props.onBindCameraPresetToBeat}
+                onDeleteCustomCameraPreset={props.onDeleteCustomCameraPreset}
+                graphicsCues={props.graphicsCues}
+                previewCueId={props.previewCueId}
+                onPreviewCue={props.onPreviewCue}
+                onAddGraphicCue={props.onAddGraphicCue}
+                onUpdateGraphicCue={props.onUpdateGraphicCue}
+                onDeleteGraphicCue={props.onDeleteGraphicCue}
+                audioMeta={props.audioMeta}
+                onImportLocalAudio={props.onImportLocalAudio}
+                onUpdateAudioMeta={props.onUpdateAudioMeta}
+                onPlayImportedAudio={props.onPlayImportedAudio}
+                onStopImportedAudio={props.onStopImportedAudio}
+                isPlaying={isPlaying}
+                isRecording={isRecording}
+                onPlayPause={onPlayPause}
+                onPlayAndRecordFullShow={onPlayAndRecordFullShow}
+                onStop={onStop}
+              />
+            )}
+
+            {/* ================= TAB: CREDITS & USAGE ================= */}
+            {activeDrawer === 'credits' && (
+              <CreditsDrawer
+                lang={lang}
+                accentHex={show.accentHex}
+                summary={props.creditSummary}
+                isLiveDb={props.creditIsLiveDb}
+                operationCosts={props.operationCosts}
+                transactions={props.creditTransactions}
+                reservations={props.creditReservations}
+                onRefresh={props.onRefreshCredits}
+              />
+            )}
+
+            {/* ================= TAB: ADMIN & RBAC ================= */}
+            {activeDrawer === 'admin' && canSeeAdmin && (
+              <AdminDrawer
+                lang={lang}
+                accentHex={show.accentHex}
+                isLiveDb={props.creditIsLiveDb}
+                currentProfile={authSnapshot.profile}
+                operationCosts={props.operationCosts}
+                onLoadUsers={props.onAdminLoadUsers}
+                onLoadAuditLogs={props.onAdminLoadAuditLogs}
+                onAdjustCredits={props.onAdminAdjustCredits}
+                onUpdateLimits={props.onAdminUpdateLimits}
+                onUpdateRole={props.onAdminUpdateRole}
+                onUpsertCost={props.onAdminUpsertCost}
+                onNotify={props.onNotify}
+              />
+            )}
+
+            {/* ================= TAB: DOCS & GOOGLE-ONLY ACCOUNT ================= */}
+            {activeDrawer === 'docs' && (
+              <div className="space-y-3">
+                {/* Google-only Cloud Account Panel (Supabase) */}
+                <div className="p-3 rounded-xl bg-[#0b192c] border border-sky-400/40 space-y-2">
+                  <div className="text-xs font-extrabold text-sky-300">
+                    {isAr ? 'الحساب السحابي (Google فقط)' : 'Cloud Account (Google Only)'}
+                  </div>
+                  {authSnapshot.user ? (
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[11px] font-bold text-slate-100 truncate">
+                        {authSnapshot.user.email || authSnapshot.user.id}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={onSignOut}
+                        className="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-[10px] font-bold text-red-300 flex items-center gap-1 shrink-0"
+                      >
+                        <LogOut className="w-3.5 h-3.5" />
+                        <span>{isAr ? 'خروج' : 'Sign out'}</span>
+                      </button>
+                    </div>
+                  ) : (
+                    <>
+                      <button
+                        type="button"
+                        onClick={onSignInGoogle}
+                        className="w-full py-2 rounded-lg bg-white hover:bg-slate-100 text-slate-900 text-xs font-extrabold flex items-center justify-center gap-2 shadow"
+                      >
+                        <LogIn className="w-4 h-4" />
+                        <span>{isAr ? 'تسجيل الدخول عبر Google' : 'Sign in with Google'}</span>
+                      </button>
+                      {!authSnapshot.configured && (
+                        <div className="text-[10px] text-amber-200/90 leading-relaxed">
+                          {isAr
+                            ? 'قاعدة بيانات Supabase غير مرتبطة بعد. يعمل الاستوديو الآن بالحفظ المحلي داخل المتصفح لحين إضافة VITE_SUPABASE_URL و VITE_SUPABASE_ANON_KEY.'
+                            : 'Supabase is not connected yet. The studio runs on local browser storage until VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY are configured.'}
+                        </div>
+                      )}
+                    </>
+                  )}
+                </div>
+
+                <StudioDocsDrawer lang={lang} accentHex={show.accentHex} />
               </div>
             )}
           </div>

@@ -70,8 +70,8 @@ export const DESIGN_THEMES: ThemeDefinition[] = [
   },
   {
     id: 'light',
-    nameAr: 'نهاري 4B',
-    nameEn: '4B Light',
+    nameAr: 'نهاري أزرق',
+    nameEn: 'Clean Daylight',
     descAr: 'أزرق ثلجي · أزرق · سماوي · برتقالي',
     descEn: 'Ice · Blue · Cyan · Orange',
     isDark: false,
@@ -81,9 +81,9 @@ export const DESIGN_THEMES: ThemeDefinition[] = [
   },
   {
     id: 'dark',
-    nameAr: 'ليلي 4B',
-    nameEn: '4B Dark',
-    descAr: 'كحلي عميق · أزرق · سماوي نيون · برتقالي',
+    nameAr: 'ليلي أزرق',
+    nameEn: 'Deep Slate',
+    descAr: 'كحلي عميق · أزرق · سماوي · برتقالي',
     descEn: 'Deep Navy · Blue · Cyan · Orange',
     isDark: true,
     themeColor: '#08121E',
@@ -92,8 +92,8 @@ export const DESIGN_THEMES: ThemeDefinition[] = [
   },
 ];
 
-const THEME_STORAGE_KEY = 'neuroaxis-theme';
-const LANG_STORAGE_KEY = 'neuroaxis-lang';
+const THEME_STORAGE_KEY = 'noub-studio-theme';
+const LANG_STORAGE_KEY = 'noub-studio-lang';
 
 export function getThemeDef(id: ThemeId): ThemeDefinition {
   return DESIGN_THEMES.find((t) => t.id === id) ?? DESIGN_THEMES[0];
@@ -107,7 +107,7 @@ export function useThemePreference() {
     } catch {
       // ignore storage errors
     }
-    return 'pharaonic';
+    return 'crest_dark';
   });
 
   useEffect(() => {
@@ -282,8 +282,8 @@ export const ThemeSwitcher: React.FC<ThemeSwitcherProps> = ({
                 </h2>
                 <p className="text-[11px]" style={{ color: 'var(--app-muted)' }}>
                   {lang === 'ar'
-                    ? 'يُطبّق فوراً على الواجهة وخلفية المختبر ثلاثي الأبعاد'
-                    : 'Updates the UI and 3D lab backdrop immediately'}
+                    ? 'يُطبّق فوراً على واجهة NOUB Studio'
+                    : 'Updates NOUB Studio interface immediately'}
                 </p>
               </div>
               <button

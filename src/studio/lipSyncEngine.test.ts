@@ -8,7 +8,7 @@ import {
 } from './lipSyncEngine.ts';
 
 test('buildVisemeTimeline parses Arabic broadcast dialogue into normalized frames', () => {
-  const frames = buildVisemeTimeline('أهلاً بكم مشاهدينا في قناة نوب الفضائية');
+  const frames = buildVisemeTimeline('أهلاً بكم مشاهدينا في استوديو NOUB Studio');
   assert.ok(frames.length >= 10, 'Expected rich viseme sequence for Arabic text');
   assert.equal(frames[0].time, 0);
   assert.equal(frames[frames.length - 1].time, 1);
@@ -25,7 +25,7 @@ test('buildVisemeTimeline parses English digraphs accurately', () => {
 });
 
 test('sampleFacialExpressionInto preserves permanent warm smile during speaking and idle', () => {
-  const timeline = buildVisemeTimeline('مرحباً بكم في النشرة المسائية من قناة نوب');
+  const timeline = buildVisemeTimeline('مرحباً بكم في النشرة المسائية من NOUB Studio');
   const state = createNeutralExpression(0.5);
 
   sampleFacialExpressionInto(state, timeline, 0.35, true, 0.5, 2.4, 0.0);

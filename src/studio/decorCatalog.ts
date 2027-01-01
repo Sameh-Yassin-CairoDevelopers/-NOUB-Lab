@@ -27,7 +27,7 @@ export const DECOR_ELEMENTS_CATALOG: DecorElementMeta[] = [
   { key: 'mainScreen', labelAr: 'الشاشة / اللوحة الخلفية', labelEn: 'Main Backdrop / Screen', availableInSets: 'all' },
   {
     key: 'sideScreens',
-    labelAr: 'شاشات الأجنحة والسبونسر (4B / لمبادا)',
+    labelAr: 'الشاشات الجانبية (بيانات / راعي)',
     labelEn: 'Side Totems & Wing Screens',
     availableInSets: 'all',
   },
@@ -35,28 +35,28 @@ export const DECOR_ELEMENTS_CATALOG: DecorElementMeta[] = [
     key: 'productStage',
     labelAr: 'منصة المنتج / إكسسوار الطاولة',
     labelEn: 'Product Stage / Center Props',
-    availableInSets: ['brand_demo_stage', 'talk_lounge'],
+    availableInSets: ['brand_demo_stage', 'talk_lounge', 'extended_stage'],
   },
   {
     key: 'bookcase',
     labelAr: 'المكتبة والألواح المعمارية',
     labelEn: 'Bookcase & Acoustic Slats',
-    availableInSets: ['daylight_loft', 'talk_lounge', 'brand_demo_stage', 'weather_glass'],
+    availableInSets: ['daylight_loft', 'talk_lounge', 'brand_demo_stage', 'weather_glass', 'extended_stage'],
   },
   {
     key: 'plants',
     labelAr: 'النباتات والأحواض',
     labelEn: 'Studio Greenery & Planters',
-    availableInSets: ['daylight_loft', 'weather_glass', 'talk_lounge', 'brand_demo_stage'],
+    availableInSets: ['daylight_loft', 'weather_glass', 'talk_lounge', 'brand_demo_stage', 'extended_stage'],
   },
   {
     key: 'lamps',
     labelAr: 'الإضاءة الديكورية (أباجورات)',
     labelEn: 'Editorial & Floor Lamps',
-    availableInSets: ['daylight_loft', 'talk_lounge', 'curved_news', 'brand_demo_stage'],
+    availableInSets: ['daylight_loft', 'talk_lounge', 'curved_news', 'brand_demo_stage', 'extended_stage'],
   },
   { key: 'micsTablets', labelAr: 'المايكروفونات والأجهزة اللوحية', labelEn: 'Mics & Script Tablets', availableInSets: 'all' },
-  { key: 'mugs', labelAr: 'أكواب الاستوديو (4B)', labelEn: 'Branded Coffee Mugs', availableInSets: 'all' },
+  { key: 'mugs', labelAr: 'أكواب الاستوديو', labelEn: 'Studio Coffee Mugs', availableInSets: 'all' },
 ];
 
 export interface DecorAddMeta {
@@ -75,11 +75,11 @@ export const DECOR_ADD_CATALOG: DecorAddMeta[] = [
     kind: 'ad_banner',
     labelAr: 'استاند / بانر إعلاني',
     labelEn: 'Ad Standee Banner',
-    descAr: 'حامل إعلاني أنيق لشعار 4B أو لمبادا أو نوب',
-    descEn: 'Standing commercial banner for 4B, Lambada, or NOUB',
+    descAr: 'حامل إعلاني قابل للتخصيص حسب المشروع',
+    descEn: 'Customizable display banner for active project',
     footprintRadius: 0.42,
-    allowedZones: ['left_front', 'right_front', 'left_back', 'right_back', 'beside_desk_left', 'beside_desk_right'],
-    recommendedSets: ['brand_demo_stage', 'daylight_loft', 'tech_lab', 'curved_news'],
+    allowedZones: ['left_front', 'right_front', 'left_back', 'right_back', 'beside_desk_left', 'beside_desk_right', 'extended_left', 'extended_right'],
+    recommendedSets: ['brand_demo_stage', 'daylight_loft', 'tech_lab', 'curved_news', 'extended_stage'],
   },
   {
     kind: 'armchair',
@@ -88,8 +88,8 @@ export const DECOR_ADD_CATALOG: DecorAddMeta[] = [
     descAr: 'كرسي ضيف مريح يتوجه تلقائياً نحو الحوار',
     descEn: 'Velvet lounge armchair auto-angled toward conversation',
     footprintRadius: 0.50,
-    allowedZones: ['beside_desk_left', 'beside_desk_right', 'left_front', 'right_front'],
-    recommendedSets: ['daylight_loft', 'talk_lounge', 'weather_glass'],
+    allowedZones: ['beside_desk_left', 'beside_desk_right', 'left_front', 'right_front', 'extended_left', 'extended_right'],
+    recommendedSets: ['daylight_loft', 'talk_lounge', 'weather_glass', 'extended_stage'],
   },
   {
     kind: 'guest_chair',
@@ -98,8 +98,8 @@ export const DECOR_ADD_CATALOG: DecorAddMeta[] = [
     descAr: 'مقعد إضافي للضيف أو المحلل بجانب المكتب',
     descEn: 'Tailored guest seat positioned beside main desk',
     footprintRadius: 0.44,
-    allowedZones: ['beside_desk_left', 'beside_desk_right', 'left_front', 'right_front'],
-    recommendedSets: ['curved_news', 'sports_arena', 'tech_lab', 'brand_demo_stage'],
+    allowedZones: ['beside_desk_left', 'beside_desk_right', 'left_front', 'right_front', 'extended_left', 'extended_right'],
+    recommendedSets: ['curved_news', 'sports_arena', 'tech_lab', 'brand_demo_stage', 'extended_stage'],
   },
   {
     kind: 'extra_screen',
@@ -108,8 +108,8 @@ export const DECOR_ADD_CATALOG: DecorAddMeta[] = [
     descAr: 'شاشة عرض حية للبيانات والإحصائيات والمنتج',
     descEn: 'Pedestal broadcast screen synced with active show',
     footprintRadius: 0.48,
-    allowedZones: ['left_back', 'right_back', 'behind_hosts', 'beside_desk_left', 'beside_desk_right'],
-    recommendedSets: ['brand_demo_stage', 'tech_lab', 'sports_arena', 'weather_glass'],
+    allowedZones: ['left_back', 'right_back', 'behind_hosts', 'beside_desk_left', 'beside_desk_right', 'extended_left', 'extended_right'],
+    recommendedSets: ['brand_demo_stage', 'tech_lab', 'sports_arena', 'weather_glass', 'extended_stage'],
   },
   {
     kind: 'plant',
@@ -118,8 +118,8 @@ export const DECOR_ADD_CATALOG: DecorAddMeta[] = [
     descAr: 'إضافة لمسة خضراء طبيعية تكسر حدة الخلفية',
     descEn: 'Biophilic greenery adding organic warmth & depth',
     footprintRadius: 0.36,
-    allowedZones: ['left_back', 'right_back', 'left_front', 'right_front', 'behind_hosts'],
-    recommendedSets: ['daylight_loft', 'weather_glass', 'talk_lounge', 'brand_demo_stage'],
+    allowedZones: ['left_back', 'right_back', 'left_front', 'right_front', 'behind_hosts', 'extended_left', 'extended_right'],
+    recommendedSets: ['daylight_loft', 'weather_glass', 'talk_lounge', 'brand_demo_stage', 'extended_stage'],
   },
   {
     kind: 'product_display',
@@ -128,8 +128,8 @@ export const DECOR_ADD_CATALOG: DecorAddMeta[] = [
     descAr: 'عمود عرض مضيء للمنتجات الإعلانية والعبوات',
     descEn: 'Illuminated display pedestal for commercial product shots',
     footprintRadius: 0.44,
-    allowedZones: ['beside_desk_left', 'beside_desk_right', 'left_front', 'right_front', 'center_front'],
-    recommendedSets: ['brand_demo_stage', 'tech_lab', 'daylight_loft'],
+    allowedZones: ['beside_desk_left', 'beside_desk_right', 'left_front', 'right_front', 'center_front', 'extended_left', 'extended_right'],
+    recommendedSets: ['brand_demo_stage', 'tech_lab', 'daylight_loft', 'extended_stage'],
   },
   {
     kind: 'side_table',
@@ -138,8 +138,38 @@ export const DECOR_ADD_CATALOG: DecorAddMeta[] = [
     descAr: 'طاولة رخام وخشب دائرية للضيافة أو العروض الخفيفة',
     descEn: 'Round marble & walnut cocktail side table',
     footprintRadius: 0.40,
-    allowedZones: ['beside_desk_left', 'beside_desk_right', 'center_front', 'left_front', 'right_front'],
-    recommendedSets: ['talk_lounge', 'daylight_loft', 'weather_glass'],
+    allowedZones: ['beside_desk_left', 'beside_desk_right', 'center_front', 'left_front', 'right_front', 'extended_left', 'extended_right'],
+    recommendedSets: ['talk_lounge', 'daylight_loft', 'weather_glass', 'extended_stage'],
+  },
+  {
+    kind: 'lighting_unit',
+    labelAr: 'وحدة إضاءة استوديو',
+    labelEn: 'Studio Softbox Stand',
+    descAr: 'كشاف إضاءة سوفت بوكس على حامل ثلاثي',
+    descEn: 'Tripod softbox lighting fixture for studio depth',
+    footprintRadius: 0.36,
+    allowedZones: ['left_back', 'right_back', 'left_front', 'right_front', 'extended_left', 'extended_right'],
+    recommendedSets: ['extended_stage', 'brand_demo_stage', 'daylight_loft', 'tech_lab'],
+  },
+  {
+    kind: 'shelving_unit',
+    labelAr: 'وحدة رفوف ومكتبة',
+    labelEn: 'Studio Shelving Unit',
+    descAr: 'وحدة تخزين ورفوف معمارية للخلفية',
+    descEn: 'Open shelving unit for background styling',
+    footprintRadius: 0.56,
+    allowedZones: ['left_back', 'right_back', 'behind_hosts', 'extended_left', 'extended_right'],
+    recommendedSets: ['daylight_loft', 'talk_lounge', 'extended_stage'],
+  },
+  {
+    kind: 'wall_panel',
+    labelAr: 'لوح جداري معماري',
+    labelEn: 'Acoustic Wall Panel',
+    descAr: 'لوح خلفي قابل للتلوين وتحديد الحجم',
+    descEn: 'Movable acoustic panel for spatial framing',
+    footprintRadius: 0.42,
+    allowedZones: ['left_back', 'right_back', 'behind_hosts', 'extended_left', 'extended_right'],
+    recommendedSets: ['daylight_loft', 'brand_demo_stage', 'extended_stage'],
   },
 ];
 
@@ -161,6 +191,8 @@ export const DECOR_ZONES: DecorZoneMeta[] = [
   { id: 'left_front', labelAr: 'يسار أمام الكاميرا', labelEn: 'Left Near Camera', baseX: -1.96, baseZ: 1.05, lookTowardCenter: true },
   { id: 'center_front', labelAr: 'وسط المقدمة', labelEn: 'Center Front', baseX: 0.0, baseZ: 1.24, lookTowardCenter: false },
   { id: 'right_front', labelAr: 'يمين أمام الكاميرا', labelEn: 'Right Near Camera', baseX: 1.96, baseZ: 1.05, lookTowardCenter: true },
+  { id: 'extended_left', labelAr: 'المنطقة الممتدة (يسار)', labelEn: 'Extended Bay Left', baseX: -3.25, baseZ: -0.35, lookTowardCenter: true },
+  { id: 'extended_right', labelAr: 'المنطقة الممتدة (يمين)', labelEn: 'Extended Bay Right', baseX: 3.25, baseZ: -0.35, lookTowardCenter: true },
 ];
 
 export const DESK_SHAPE_OPTIONS: { id: DeskShapeSwapId; labelAr: string; labelEn: string }[] = [
@@ -213,6 +245,7 @@ export const LIGHTING_MOOD_OPTIONS: { id: LightingMoodId; labelAr: string; label
 
 export function createDefaultDecorState(): StudioDecorState {
   return {
+    spaceMode: 'standard',
     visibility: {
       desk: true,
       chairs: true,
@@ -310,17 +343,22 @@ export function resolveDecorPlacement(
     }
   }
 
-  // Keep inside walkable broadcast plinth
-  x = Math.max(-3.1, Math.min(3.1, x));
-  z = Math.max(-2.3, Math.min(1.65, z));
+  // Keep inside walkable broadcast plinth (wider bounds for Extended Studio mode!)
+  const isExtended =
+    setId === 'extended_stage' || item.zone === 'extended_left' || item.zone === 'extended_right';
+  const maxX = isExtended ? 4.4 : 3.1;
+  const maxZBack = isExtended ? -3.1 : -2.3;
+  x = Math.max(-maxX, Math.min(maxX, x));
+  z = Math.max(maxZBack, Math.min(1.85, z));
 
-  const rotY = zoneMeta.lookTowardCenter ? Math.atan2(-x, 0.4 - z) * 0.55 : 0;
+  const baseRotY = zoneMeta.lookTowardCenter ? Math.atan2(-x, 0.4 - z) * 0.55 : 0;
+  const userRotRad = ((item.rotationOffsetDeg ?? 0) * Math.PI) / 180;
 
   return {
     x: Number(x.toFixed(3)),
     y: 0,
     z: Number(z.toFixed(3)),
-    rotY: Number(rotY.toFixed(3)),
+    rotY: Number((baseRotY + userRotRad).toFixed(3)),
     adjustedForCollision,
   };
 }

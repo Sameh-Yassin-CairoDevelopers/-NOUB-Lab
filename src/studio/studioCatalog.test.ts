@@ -81,21 +81,48 @@ test('BREAK_BUMPER_PRESETS and default tech episode include 4B, Lambada, Wekala 
   assert.ok(tickerAll.includes('لمبادا'));
 });
 
-test('STUDIO_CONCEPT_PREVIEWS A (daylight_loft) & C (brand_demo_stage) enforce distinct asymmetric seats & framing', () => {
-  assert.equal(STUDIO_CONCEPT_PREVIEWS.length, 2);
+import {
+  COMPONENT_CATEGORIES,
+  DEFAULT_COMPONENT_LIBRARY,
+  mergeComponentLibraries,
+} from './componentLibrary.ts';
+
+test('STUDIO_CONCEPT_PREVIEWS A (daylight_loft), C (brand_demo_stage) & E (extended_stage) enforce distinct seats & framing', () => {
+  assert.equal(STUDIO_CONCEPT_PREVIEWS.length, 3);
   const classic = getStudioAnchorPlacements('curved_news');
   const conceptA = getStudioAnchorPlacements('daylight_loft');
   const conceptC = getStudioAnchorPlacements('brand_demo_stage');
+  const conceptE = getStudioAnchorPlacements('extended_stage');
 
   assert.equal(classic.A.position[0], -classic.B.position[0]);
   assert.notEqual(Math.abs(conceptA.A.position[0]), Math.abs(conceptA.B.position[0]));
   assert.notEqual(Math.abs(conceptC.A.position[0]), Math.abs(conceptC.B.position[0]));
   assert.ok(conceptC.A.position[0] > -0.2, 'Concept C shifts anchors right to open left product hero pedestal');
+  assert.ok(Math.abs(conceptE.A.position[0] - conceptE.B.position[0]) > 1.0, 'Extended stage gives spacious host framing');
 
   const hostACamC = getCameraShotForSet('hostA', 'brand_demo_stage');
   assert.equal(hostACamC.target[0], conceptC.A.position[0]);
   const wideA = getCameraShotForSet('wide', 'daylight_loft');
   assert.notEqual(wideA.target[0], 0);
+  const wideE = getCameraShotForSet('wide', 'extended_stage');
+  assert.ok(wideE.position[2] >= 3.2, 'Extended stage wide camera pulls back to show wings');
+});
+
+test('Component library covers all 9 categories and merges remote definitions cleanly', () => {
+  assert.equal(COMPONENT_CATEGORIES.length, 9);
+  const usedCats = new Set(DEFAULT_COMPONENT_LIBRARY.map((c) => c.category));
+  assert.equal(usedCats.size, 9);
+
+  const merged = mergeComponentLibraries(DEFAULT_COMPONENT_LIBRARY, [
+    {
+      ...DEFAULT_COMPONENT_LIBRARY[0],
+      id: 'remote_custom_table',
+      nameEn: 'Remote Custom Table',
+      nameAr: 'طاولة مخصصة من السحابة',
+    },
+  ]);
+  assert.equal(merged.length, DEFAULT_COMPONENT_LIBRARY.length + 1);
+  assert.ok(merged.some((c) => c.id === 'remote_custom_table'));
 });
 
 import {

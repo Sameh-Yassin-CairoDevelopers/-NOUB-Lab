@@ -4,6 +4,7 @@ import type {
   ActiveDrawerId,
   AnchorSlot,
   AnchorSlotConfig,
+  AudioTrackConfig,
   BreakBumperType,
   BroadcastOverlayState,
   BroadcastSegment,
@@ -11,15 +12,29 @@ import type {
   CameraShotId,
   CharacterCandidateId,
   ComparisonCameraFocus,
+  CreditReservationItem,
+  CreditSummary,
+  CreditTransactionItem,
+  CustomCameraPose,
+  CustomCameraPreset,
   DecorAddKind,
   DecorElementKey,
   DecorPlacementZone,
   DialogueBeat,
+  EpisodeRecord,
+  ExportQuality,
+  GraphicCue,
+  OperationCostDef,
+  ProductionMode,
+  ShowProgramRecord,
   ShowThemeId,
   StudioConceptPreviewId,
+  StudioDecorItem,
   StudioDecorPreset,
   StudioDecorState,
+  StudioProjectRecord,
   StudioSnapshotItem,
+  StudioSpaceMode,
   VisemeKeyframe,
 } from './types/studio';
 import { useLangPreference, useThemePreference } from './components/ThemeSystem';
@@ -37,8 +52,60 @@ import {
   saveActiveDecorForSet,
   updateDecorPreset,
 } from './studio/decorPresets';
+import {
+  DEFAULT_COMPONENT_LIBRARY,
+  type StudioComponentDef,
+} from './studio/componentLibrary';
+import {
+  signInWithGoogle,
+  signOut,
+  subscribeToAuthState,
+  type AuthSnapshot,
+} from './lib/authService';
+import {
+  deletePresetInCloud,
+  fetchStudioComponentsOnDemand,
+  fetchUserPresetsOnDemand,
+  savePresetToCloud,
+  updatePresetInCloud,
+} from './lib/studioRepository';
 import { broadcastAudio } from './studio/audioEngine';
 import { buildVisemeTimeline, estimateSpeechDurationSec } from './studio/lipSyncEngine';
+import {
+  applyStandardAutoDirection,
+  buildScriptSegmentsFromIdea,
+  compileProductionTimeline,
+  findActiveGraphicCue,
+} from './studio/productionEngine';
+import {
+  DEFAULT_OPERATION_COSTS,
+  createPreviewCreditSummary,
+} from './studio/creditsLedger';
+import {
+  createShowProgramCloud,
+  createStudioProjectCloud,
+  deleteCameraPresetCloud,
+  deleteEpisodeCloud,
+  deleteStudioProjectCloud,
+  fetchWorkspaceOnDemand,
+  loadLocalWorkspace,
+  saveCameraPresetCloud,
+  saveLocalWorkspace,
+  upsertEpisodeCloud,
+  type WorkspaceData,
+} from './lib/productionRepository';
+import {
+  adminAdjustCredits,
+  adminListUsersOverview,
+  adminUpdateUserLimits,
+  adminUpdateUserRole,
+  adminUpsertOperationCost,
+  fetchAdminAuditLogs,
+  fetchMyCreditReservations,
+  fetchMyCreditSummary,
+  fetchMyCreditTransactions,
+  fetchOperationCosts,
+} from './lib/creditsService';
 import { assetUrl } from './utils/assetUrl';
 
 function createStoryboardForShow(showId: ShowThemeId, lang: 'ar' | 'en'): BroadcastSegment[] {
@@ -130,6 +197,102 @@ export function App() {
   const [snapshots, setSnapshots] = useState<StudioSnapshotItem[]>([]);
   const [reelsSafeGuide, setReelsSafeGuide] = useState(false);
 
+  const [componentLibrary, setComponentLibrary] = useState<StudioComponentDef[]>(
+    () => DEFAULT_COMPONENT_LIBRARY,
+  );
+  const [authSnapshot, setAuthSnapshot] = useState<AuthSnapshot>({
+    configured: false,
+    user: null,
+    profile: null,
+    session: null,
+    loading: false,
+  });
+
+  // Phase 4: Workspace hierarchy (Projects -> Programs -> Episodes + Custom Camera Presets)
+  const workspaceScopeId = authSnapshot.user?.id || 'local-guest';
+  const [workspace, setWorkspace] = useState<WorkspaceData>(() =>
+    loadLocalWorkspace('local-guest'),
+  );
+  const [activeProjectId, setActiveProjectId] = useState<string | null>(null);
+  const [activeProgramId, setActiveProgramId] = useState<string | null>(null);
+  const [activeEpisodeId, setActiveEpisodeId] = useState<string | null>(null);
+
+  // Phase 4: Production & Direction Engine state
+  const [ideaBrief, setIdeaBrief] = useState('');
+  const [productionMode, setProductionMode] = useState<ProductionMode>('standard');
+  const [exportQuality, setExportQuality] = useState<ExportQuality>('720p');
+  const [customCameraPose, setCustomCameraPose] = useState<CustomCameraPose | null>(null);
+  const [graphicsCues, setGraphicsCues] = useState<GraphicCue[]>([]);
+  const [previewCueId, setPreviewCueId] = useState<string | null>(null);
+  const [audioMeta, setAudioMeta] = useState<AudioTrackConfig | null>(null);
+  const importedAudioFileRef = useRef<File | null>(null);
+
+  // Phase 4: Credits & Admin state
+  const [creditSummary, setCreditSummary] = useState<CreditSummary>(() =>
+    createPreviewCreditSummary(),
+  );
+  const [creditIsLiveDb, setCreditIsLiveDb] = useState(false);
+  const [operationCosts, setOperationCosts] = useState<OperationCostDef[]>(
+    () => DEFAULT_OPERATION_COSTS,
+  );
+  const [creditTransactions, setCreditTransactions] = useState<CreditTransactionItem[]>([]);
+  const [creditReservations, setCreditReservations] = useState<CreditReservationItem[]>([]);
+
+  // Subscribe to Google-only Supabase auth state (no-op when Supabase is unconfigured)
+  useEffect(() => subscribeToAuthState(setAuthSnapshot), []);
+
+  // Load workspace & credit summary lazily when auth state changes
+  const refreshCredits = useCallback(async () => {
+    const uid = authSnapshot.user?.id ?? null;
+    const [sumRes, costs, txs, resvs] = await Promise.all([
+      fetchMyCreditSummary(),
+      fetchOperationCosts(),
+      fetchMyCreditTransactions(uid),
+      fetchMyCreditReservations(uid),
+    ]);
+    setCreditSummary(sumRes.summary);
+    setCreditIsLiveDb(sumRes.isLiveDb);
+    setOperationCosts(costs);
+    setCreditTransactions(txs);
+    setCreditReservations(resvs);
+  }, [authSnapshot.user?.id]);
+
+  useEffect(() => {
+    let active = true;
+    fetchWorkspaceOnDemand(authSnapshot.user?.id ?? null)
+      .then((ws) => {
+        if (active) setWorkspace(ws);
+      })
+      .catch(() => {});
+    refreshCredits().catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [authSnapshot.user?.id, refreshCredits]);
+
+  // Lazily enhance component library and user presets from Supabase when configured / signed in
+  useEffect(() => {
+    if (!authSnapshot.configured) return;
+    let active = true;
+    fetchStudioComponentsOnDemand()
+      .then((list) => {
+        if (active && list.length > 0) setComponentLibrary(list);
+      })
+      .catch(() => {});
+    if (authSnapshot.user?.id) {
+      fetchUserPresetsOnDemand(authSnapshot.user.id)
+        .then((remotePresets) => {
+          if (active && remotePresets.length > 0) {
+            setDecorPresets(remotePresets);
+          }
+        })
+        .catch(() => {});
+    }
+    return () => {
+      active = false;
+    };
+  }, [authSnapshot.configured, authSnapshot.user?.id]);
+
   // Step 3: Side-by-Side 3-Candidate Character Comparison Stage state
   const [comparisonMode, setComparisonMode] = useState(false);
   const [comparisonFocus, setComparisonFocus] = useState<ComparisonCameraFocus>('all');
@@ -170,6 +333,28 @@ export function App() {
     if (!activeBeat) return null;
     return buildVisemeTimeline(activeBeat.text);
   }, [activeBeat?.id, activeBeat?.text]);
+
+  // Compile shot timeline once per storyboard change for synced timed graphic cues
+  const compiledTimeline = useMemo(
+    () => compileProductionTimeline(segments, speechRate),
+    [segments, speechRate],
+  );
+
+  const playbackElapsedSec = useMemo(() => {
+    const match = compiledTimeline.shots.find(
+      (s) => s.segIdx === activeSegIdx && s.beatIdx === activeBeatIdx,
+    );
+    if (!match) return 0;
+    return match.startSec + speechProgress01 * match.durationSec;
+  }, [compiledTimeline.shots, activeSegIdx, activeBeatIdx, speechProgress01]);
+
+  const activeGraphicCue: GraphicCue | null = useMemo(() => {
+    if (previewCueId) {
+      return graphicsCues.find((c) => c.id === previewCueId) ?? null;
+    }
+    if (!isPlaying || graphicsCues.length === 0) return null;
+    return findActiveGraphicCue(graphicsCues, playbackElapsedSec);
+  }, [previewCueId, graphicsCues, isPlaying, playbackElapsedSec]);
 
   // Only animate mouth opening when voice/silent-lip-sync has actually begun speaking
   const activeSpeaker: AnchorSlot | null =
@@ -277,8 +462,13 @@ export function App() {
       lowerThirdSubtitle: activeSeg.subhead || prev.lowerThirdSubtitle,
     }));
 
-    // 2. Execute Beat Camera Shot & Motion (respecting 'keep' for off-camera voiceover replies!)
-    if (activeBeat.cameraShot !== 'keep') {
+    // 2. Execute Beat Camera Shot & Motion (honor custom camera poses & 'keep' voiceover replies)
+    if (activeBeat.customCamera) {
+      setCustomCameraPose(activeBeat.customCamera);
+      setCameraMotion(activeBeat.cameraMotion);
+      setCameraCutTick((t) => t + 1);
+    } else if (activeBeat.cameraShot !== 'keep') {
+      setCustomCameraPose(null);
       triggerCamera(activeBeat.cameraShot, activeBeat.cameraMotion);
     } else {
       setCameraMotion(activeBeat.cameraMotion);
@@ -453,8 +643,8 @@ export function App() {
       broadcastAudio.unlockSpeech();
       const p = getAnchorPersona(personaId);
       const sampleText = isAr
-        ? `أهلاً بكم، معكم ${p.nameAr} من استوديو قناة نوب الفضائية.`
-        : `Hello, I am ${p.nameEn} reporting live from NOUB Television.`;
+        ? `أهلاً بكم، معكم ${p.nameAr} من NOUB Studio.`
+        : `Hello, I am ${p.nameEn} reporting live from NOUB Studio.`;
       setPreviewingVoiceId(personaId);
 
       broadcastAudio.speakBrowser({
@@ -685,7 +875,12 @@ export function App() {
   }, [commitDecorState]);
 
   const handleAddDecorItem = useCallback(
-    (kind: DecorAddKind, zone: DecorPlacementZone, brandVariant?: '4b' | 'lambada' | 'noub') => {
+    (
+      kind: DecorAddKind,
+      zone: DecorPlacementZone,
+      brandVariant?: '4b' | 'lambada' | 'noub',
+      componentId?: string,
+    ) => {
       commitDecorState((prev) => ({
         ...prev,
         addedItems: [
@@ -695,6 +890,10 @@ export function App() {
             kind,
             zone,
             brandVariant,
+            componentId,
+            scale: 1,
+            rotationOffsetDeg: 0,
+            visible: true,
           },
         ],
       }));
@@ -710,6 +909,37 @@ export function App() {
       }));
     },
     [commitDecorState],
+  );
+
+  const handleUpdateDecorItem = useCallback(
+    (
+      id: string,
+      patch: Partial<
+        Pick<StudioDecorItem, 'scale' | 'rotationOffsetDeg' | 'colorHex' | 'visible' | 'zone'>
+      >,
+    ) => {
+      commitDecorState((prev) => ({
+        ...prev,
+        addedItems: prev.addedItems.map((it) => (it.id === id ? { ...it, ...patch } : it)),
+      }));
+    },
+    [commitDecorState],
+  );
+
+  const handleChangeSpaceMode = useCallback(
+    (mode: StudioSpaceMode) => {
+      commitDecorState((prev) => ({ ...prev, spaceMode: mode }));
+      notify(
+        mode === 'extended'
+          ? isAr
+            ? 'تم تفعيل نمط المساحة الممتدة'
+            : 'Extended studio space enabled'
+          : isAr
+            ? 'تمت العودة للنمط القياسي'
+            : 'Standard studio space enabled',
+      );
+    },
+    [commitDecorState, isAr, notify],
   );
 
   const handleRemoveDecorItem = useCallback(
@@ -750,13 +980,27 @@ export function App() {
       setDecorPresets(presets);
       setActivePresetId(created.id);
       saveActiveDecorForSet(activeSetId, decorState);
+      if (authSnapshot.user?.id) {
+        savePresetToCloud(authSnapshot.user.id, {
+          name: created.name,
+          setId: activeSetId,
+          decor: decorState,
+        }).then(({ id, error }) => {
+          if (error) {
+            notify(isAr ? `تم الحفظ محلياً (السحابة: ${error})` : `Saved locally (cloud: ${error})`);
+          } else if (id) {
+            setDecorPresets((cur) => cur.map((p) => (p.id === created.id ? { ...p, id } : p)));
+            setActivePresetId(id);
+          }
+        });
+      }
       notify(
         isAr
           ? `تم حفظ نسخة "${created.name}" بنجاح مع بقاء الأصل محفوظاً`
           : `Saved preset "${created.name}" while keeping original intact`,
       );
     },
-    [activeSetId, decorState, isAr, notify],
+    [activeSetId, authSnapshot.user?.id, decorState, isAr, notify],
   );
 
   const handleUpdateDecorPreset = useCallback(
@@ -764,9 +1008,12 @@ export function App() {
       const next = updateDecorPreset(presetId, { decor: decorState });
       setDecorPresets(next);
       saveActiveDecorForSet(activeSetId, decorState);
+      if (authSnapshot.user?.id) {
+        updatePresetInCloud(authSnapshot.user.id, presetId, decorState).catch(() => {});
+      }
       notify(isAr ? 'تم تحديث النسخة المحفوظة بنجاح' : 'Updated saved studio preset');
     },
-    [activeSetId, decorState, isAr, notify],
+    [activeSetId, authSnapshot.user?.id, decorState, isAr, notify],
   );
 
   const handleLoadDecorPreset = useCallback(
@@ -787,10 +1034,24 @@ export function App() {
       const next = deleteDecorPreset(presetId);
       setDecorPresets(next);
       if (activePresetId === presetId) setActivePresetId(null);
+      if (authSnapshot.user?.id) {
+        deletePresetInCloud(authSnapshot.user.id, presetId).catch(() => {});
+      }
       notify(isAr ? 'تم حذف النسخة المحفوظة' : 'Deleted preset');
     },
-    [activePresetId, isAr, notify],
+    [activePresetId, authSnapshot.user?.id, isAr, notify],
   );
+
+  const handleSignInGoogle = useCallback(async () => {
+    const { error } = await signInWithGoogle();
+    if (error) notify(error);
+  }, [notify]);
+
+  const handleSignOut = useCallback(async () => {
+    const { error } = await signOut();
+    if (error) notify(error);
+    else notify(isAr ? 'تم تسجيل الخروج بنجاح' : 'Signed out successfully');
+  }, [isAr, notify]);
 
   const handleCaptureSnapshot = useCallback(
     (customLabel?: string) => {
@@ -808,9 +1069,13 @@ export function App() {
             ? isAr
               ? 'الاستوديو C — منصة المنتجات'
               : 'Studio C — Brand Stage'
-            : isAr
-              ? `استوديو ${show.nameAr}`
-              : `Studio ${show.nameEn}`;
+            : studioPreview === 'extended_stage'
+              ? isAr
+                ? 'الاستوديو الممتد (E)'
+                : 'Extended Stage (E)'
+              : isAr
+                ? `استوديو ${show.nameAr}`
+                : `Studio ${show.nameEn}`;
       setSnapshots((prev) => [
         {
           id: `snap-${Date.now()}`,
@@ -828,6 +1093,556 @@ export function App() {
 
   const handleClearSnapshots = useCallback(() => {
     setSnapshots([]);
+  }, []);
+
+  // Phase 4: Workspace commit helper (persists to user-namespaced localStorage immediately)
+  const commitWorkspace = useCallback(
+    (updater: (prev: WorkspaceData) => WorkspaceData) => {
+      setWorkspace((prev) => {
+        const next = updater(prev);
+        saveLocalWorkspace(workspaceScopeId, next);
+        return next;
+      });
+    },
+    [workspaceScopeId],
+  );
+
+  const handleCreateProject = useCallback(
+    async (input: { name: string; description: string; clientName: string }) => {
+      const now = new Date().toISOString();
+      const tempId =
+        typeof crypto !== 'undefined' && crypto.randomUUID
+          ? crypto.randomUUID()
+          : `proj-${Date.now()}`;
+      const record: StudioProjectRecord = {
+        id: tempId,
+        ownerId: workspaceScopeId,
+        name: input.name,
+        description: input.description,
+        clientName: input.clientName,
+        status: 'active',
+        createdAt: now,
+        updatedAt: now,
+      };
+      commitWorkspace((prev) => ({ ...prev, projects: [record, ...prev.projects] }));
+      setActiveProjectId(tempId);
+      setActiveProgramId(null);
+
+      if (authSnapshot.user?.id) {
+        const { id, error } = await createStudioProjectCloud(authSnapshot.user.id, input);
+        if (error) notify(isAr ? `تم الحفظ محلياً (السحابة: ${error})` : `Saved locally (${error})`);
+        else if (id) {
+          commitWorkspace((prev) => ({
+            ...prev,
+            projects: prev.projects.map((p) => (p.id === tempId ? { ...p, id } : p)),
+          }));
+          setActiveProjectId(id);
+        }
+      }
+      notify(isAr ? `تم إنشاء المشروع "${record.name}"` : `Created project "${record.name}"`);
+    },
+    [authSnapshot.user?.id, commitWorkspace, isAr, notify, workspaceScopeId],
+  );
+
+  const handleDeleteProject = useCallback(
+    (projectId: string) => {
+      commitWorkspace((prev) => ({
+        ...prev,
+        projects: prev.projects.filter((p) => p.id !== projectId),
+        programs: prev.programs.filter((pg) => pg.studioProjectId !== projectId),
+        episodes: prev.episodes.filter((ep) => ep.studioProjectId !== projectId),
+      }));
+      if (activeProjectId === projectId) {
+        setActiveProjectId(null);
+        setActiveProgramId(null);
+      }
+      if (authSnapshot.user?.id) {
+        deleteStudioProjectCloud(authSnapshot.user.id, projectId).catch(() => {});
+      }
+      notify(isAr ? 'تم حذف المشروع' : 'Deleted project');
+    },
+    [activeProjectId, authSnapshot.user?.id, commitWorkspace, isAr, notify],
+  );
+
+  const handleCreateProgram = useCallback(
+    async (input: {
+      studioProjectId: string;
+      title: string;
+      formatType: ShowProgramRecord['formatType'];
+    }) => {
+      const now = new Date().toISOString();
+      const tempId =
+        typeof crypto !== 'undefined' && crypto.randomUUID
+          ? crypto.randomUUID()
+          : `prog-${Date.now()}`;
+      const record: ShowProgramRecord = {
+        id: tempId,
+        ownerId: workspaceScopeId,
+        studioProjectId: input.studioProjectId,
+        title: input.title,
+        formatType: input.formatType,
+        templateId: activeSetId,
+        presetId: activePresetId,
+        createdAt: now,
+        updatedAt: now,
+      };
+      commitWorkspace((prev) => ({ ...prev, programs: [record, ...prev.programs] }));
+      setActiveProgramId(tempId);
+
+      if (authSnapshot.user?.id) {
+        const { id, error } = await createShowProgramCloud(authSnapshot.user.id, {
+          ...input,
+          templateId: activeSetId,
+        });
+        if (error) notify(isAr ? `تم الحفظ محلياً (السحابة: ${error})` : `Saved locally (${error})`);
+        else if (id) {
+          commitWorkspace((prev) => ({
+            ...prev,
+            programs: prev.programs.map((pg) => (pg.id === tempId ? { ...pg, id } : pg)),
+          }));
+          setActiveProgramId(id);
+        }
+      }
+      notify(isAr ? `تم إنشاء البرنامج "${record.title}"` : `Created program "${record.title}"`);
+    },
+    [activePresetId, activeSetId, authSnapshot.user?.id, commitWorkspace, isAr, notify, workspaceScopeId],
+  );
+
+  const buildEpisodeRecord = useCallback(
+    (opts: {
+      id: string;
+      studioProjectId: string;
+      programId: string;
+      title: string;
+      projectType: EpisodeRecord['projectType'];
+      status?: EpisodeRecord['status'];
+    }): EpisodeRecord => {
+      const now = new Date().toISOString();
+      const approved = segments.some((s) => s.scriptApproved);
+      return {
+        id: opts.id,
+        ownerId: workspaceScopeId,
+        studioProjectId: opts.studioProjectId,
+        programId: opts.programId,
+        title: opts.title,
+        ideaBrief,
+        projectType: opts.projectType,
+        directionMode: productionMode,
+        exportQuality,
+        status: opts.status ?? 'draft',
+        scriptApproved: approved,
+        scriptApprovedAt: approved ? now : null,
+        showId,
+        studioPreview,
+        decorSnapshot: cloneDecorState(decorState),
+        slotA: { ...slotA },
+        slotB: { ...slotB },
+        segments,
+        overlay: { ...overlay },
+        graphicsCues,
+        audioMeta,
+        createdAt: now,
+        updatedAt: now,
+      };
+    },
+    [
+      audioMeta,
+      decorState,
+      exportQuality,
+      graphicsCues,
+      ideaBrief,
+      overlay,
+      productionMode,
+      segments,
+      showId,
+      slotA,
+      slotB,
+      studioPreview,
+      workspaceScopeId,
+    ],
+  );
+
+  const handleSaveCurrentToEpisode = useCallback(
+    (episodeId?: string, titleOverride?: string) => {
+      const existing = episodeId
+        ? workspace.episodes.find((e) => e.id === episodeId)
+        : undefined;
+      const targetId =
+        existing?.id ??
+        (typeof crypto !== 'undefined' && crypto.randomUUID
+          ? crypto.randomUUID()
+          : `ep-${Date.now()}`);
+      const next = buildEpisodeRecord({
+        id: targetId,
+        studioProjectId: existing?.studioProjectId ?? activeProjectId ?? '',
+        programId: existing?.programId ?? activeProgramId ?? '',
+        title:
+          titleOverride ||
+          existing?.title ||
+          (isAr ? `حلقة ${show.nameAr}` : `${show.nameEn} Episode`),
+        projectType: existing?.projectType ?? 'episode',
+        status: existing?.status ?? 'draft',
+      });
+      if (existing) next.createdAt = existing.createdAt;
+      commitWorkspace((prev) => ({
+        ...prev,
+        episodes: existing
+          ? prev.episodes.map((e) => (e.id === existing.id ? next : e))
+          : [next, ...prev.episodes],
+      }));
+      setActiveEpisodeId(next.id);
+      if (authSnapshot.user?.id) {
+        upsertEpisodeCloud(authSnapshot.user.id, next).then(({ error }) => {
+          if (error) notify(isAr ? `تم الحفظ محلياً (السحابة: ${error})` : `Saved locally (${error})`);
+        });
+      }
+      notify(isAr ? `تم حفظ الحلقة "${next.title}" بنجاح` : `Saved episode "${next.title}"`);
+    },
+    [
+      activeProgramId,
+      activeProjectId,
+      authSnapshot.user?.id,
+      buildEpisodeRecord,
+      commitWorkspace,
+      isAr,
+      notify,
+      show.nameAr,
+      show.nameEn,
+      workspace.episodes,
+    ],
+  );
+
+  const handleCreateEpisode = useCallback(
+    (input: {
+      studioProjectId: string;
+      programId: string;
+      title: string;
+      projectType: EpisodeRecord['projectType'];
+    }) => {
+      const id =
+        typeof crypto !== 'undefined' && crypto.randomUUID
+          ? crypto.randomUUID()
+          : `ep-${Date.now()}`;
+      const record = buildEpisodeRecord({
+        id,
+        studioProjectId: input.studioProjectId,
+        programId: input.programId,
+        title: input.title,
+        projectType: input.projectType,
+      });
+      commitWorkspace((prev) => ({ ...prev, episodes: [record, ...prev.episodes] }));
+      setActiveEpisodeId(id);
+      if (authSnapshot.user?.id) {
+        upsertEpisodeCloud(authSnapshot.user.id, record).catch(() => {});
+      }
+      notify(isAr ? `تم حفظ الحلقة "${record.title}"` : `Created episode "${record.title}"`);
+    },
+    [authSnapshot.user?.id, buildEpisodeRecord, commitWorkspace, isAr, notify],
+  );
+
+  const handleLoadEpisode = useCallback(
+    (episodeId: string) => {
+      const ep = workspace.episodes.find((e) => e.id === episodeId);
+      if (!ep) return;
+      stopAllSpeech();
+      setIsPlaying(false);
+      setActiveEpisodeId(ep.id);
+      if (ep.studioProjectId) setActiveProjectId(ep.studioProjectId);
+      if (ep.programId) setActiveProgramId(ep.programId);
+      setShowId(ep.showId);
+      setStudioPreview(ep.studioPreview);
+      if (ep.decorSnapshot?.visibility) {
+        const cloned = cloneDecorState(ep.decorSnapshot);
+        setDecorState(cloned);
+        saveActiveDecorForSet(
+          ep.studioPreview !== 'none' ? ep.studioPreview : getShowTheme(ep.showId).layoutId,
+          cloned,
+        );
+      }
+      if (ep.slotA) setSlotA(ep.slotA);
+      if (ep.slotB) setSlotB(ep.slotB);
+      if (ep.segments?.length) setSegments(ep.segments);
+      if (ep.overlay?.lowerThirdTitle !== undefined) setOverlay(ep.overlay);
+      setIdeaBrief(ep.ideaBrief || '');
+      setProductionMode(ep.directionMode || 'standard');
+      setExportQuality(ep.exportQuality || '720p');
+      setGraphicsCues(ep.graphicsCues || []);
+      setAudioMeta(ep.audioMeta ?? null);
+      setActiveSegIdx(0);
+      setActiveBeatIdx(0);
+      setCustomCameraPose(null);
+      notify(isAr ? `تم فتح الحلقة "${ep.title}" واسترجاع حالتها` : `Loaded episode "${ep.title}"`);
+    },
+    [isAr, notify, stopAllSpeech, workspace.episodes],
+  );
+
+  const handleDeleteEpisode = useCallback(
+    (episodeId: string) => {
+      commitWorkspace((prev) => ({
+        ...prev,
+        episodes: prev.episodes.filter((e) => e.id !== episodeId),
+      }));
+      if (activeEpisodeId === episodeId) setActiveEpisodeId(null);
+      if (authSnapshot.user?.id) {
+        deleteEpisodeCloud(authSnapshot.user.id, episodeId).catch(() => {});
+      }
+      notify(isAr ? 'تم حذف الحلقة' : 'Deleted episode');
+    },
+    [activeEpisodeId, authSnapshot.user?.id, commitWorkspace, isAr, notify],
+  );
+
+  const handleUpdateEpisodeStatus = useCallback(
+    (episodeId: string, status: EpisodeRecord['status']) => {
+      commitWorkspace((prev) => ({
+        ...prev,
+        episodes: prev.episodes.map((e) =>
+          e.id === episodeId ? { ...e, status, updatedAt: new Date().toISOString() } : e,
+        ),
+      }));
+    },
+    [commitWorkspace],
+  );
+
+  // Phase 4: Script generator honoring approval lock
+  const handleGenerateScriptFromIdea = useCallback(
+    (forceReplaceApproved = false): boolean => {
+      const title =
+        workspace.episodes.find((e) => e.id === activeEpisodeId)?.title ||
+        (isAr ? show.nameAr : show.nameEn);
+      const res = buildScriptSegmentsFromIdea({
+        ideaBrief,
+        title,
+        lang,
+        existingSegments: segments,
+        forceReplaceApproved,
+      });
+      if (res.blockedByApproval) {
+        notify(
+          isAr
+            ? 'السيناريو معتمد ومقفل — أكد الاستبدال أولاً'
+            : 'Script is approved & locked — confirm overwrite first',
+        );
+        return false;
+      }
+      setSegments(res.segments);
+      setActiveSegIdx(0);
+      setActiveBeatIdx(0);
+      notify(
+        isAr
+          ? `تم بناء ${res.segments.length} مشاهد من الفكرة بنجاح`
+          : `Built ${res.segments.length} scenes from your idea`,
+      );
+      return true;
+    },
+    [activeEpisodeId, ideaBrief, isAr, lang, notify, segments, show.nameAr, show.nameEn, workspace.episodes],
+  );
+
+  const handleToggleSegmentApproval = useCallback(
+    (segId: string) => {
+      setSegments((prev) =>
+        prev.map((s) => (s.id === segId ? { ...s, scriptApproved: !s.scriptApproved } : s)),
+      );
+    },
+    [],
+  );
+
+  const handleToggleAllScriptApproval = useCallback(
+    (approved: boolean) => {
+      setSegments((prev) => prev.map((s) => ({ ...s, scriptApproved: approved })));
+      notify(
+        approved
+          ? isAr
+            ? 'تم اعتماد وقفْل جميع المشاهد ضد الاستبدال التلقائي'
+            : 'All scenes approved & locked'
+          : isAr
+            ? 'تم فك قفل السيناريو للتعديل'
+            : 'Script unlocked for editing',
+      );
+    },
+    [isAr, notify],
+  );
+
+  const handleRunStandardAutoDirection = useCallback(() => {
+    const res = applyStandardAutoDirection({
+      segments,
+      setId: activeSetId,
+      speechRate,
+      lang,
+    });
+    setSegments(res.segments);
+    setGraphicsCues(res.graphicsCues);
+    notify(
+      isAr
+        ? `تم تطبيق خطة الإخراج التلقائي (${res.graphicsCues.length} بطاقات جرافيك) دون المساس بالنص`
+        : `Applied auto-direction (${res.graphicsCues.length} graphic cues) — script untouched`,
+    );
+  }, [activeSetId, isAr, lang, notify, segments, speechRate]);
+
+  // Phase 4: Custom 3D Camera Presets
+  const handleCaptureCustomCameraPreset = useCallback(
+    async (name: string) => {
+      const pose = viewportRef.current?.getCurrentCameraPose();
+      if (!pose) return;
+      const preset: CustomCameraPreset = {
+        id:
+          typeof crypto !== 'undefined' && crypto.randomUUID
+            ? crypto.randomUUID()
+            : `cam-${Date.now()}`,
+        name,
+        templateId: activeSetId,
+        shotId: cameraShot,
+        motion: cameraMotion,
+        position: pose.position,
+        target: pose.target,
+        fov: pose.fov,
+        durationSec: 6,
+      };
+      commitWorkspace((prev) => ({
+        ...prev,
+        cameraPresets: [preset, ...prev.cameraPresets],
+      }));
+      if (authSnapshot.user?.id) {
+        const { id } = await saveCameraPresetCloud(authSnapshot.user.id, preset);
+        if (id) {
+          commitWorkspace((prev) => ({
+            ...prev,
+            cameraPresets: prev.cameraPresets.map((c) => (c.id === preset.id ? { ...c, id } : c)),
+          }));
+        }
+      }
+      notify(isAr ? `تم التقاط وحفظ زاوية "${name}"` : `Saved camera angle "${name}"`);
+    },
+    [activeSetId, authSnapshot.user?.id, cameraMotion, cameraShot, commitWorkspace, isAr, notify],
+  );
+
+  const handleApplyCustomCameraPreset = useCallback((preset: CustomCameraPreset) => {
+    setCustomCameraPose({
+      position: preset.position,
+      target: preset.target,
+      fov: preset.fov,
+    });
+    setCameraMotion(preset.motion);
+    setCameraCutTick((t) => t + 1);
+  }, []);
+
+  const handleBindCameraPresetToBeat = useCallback(
+    (preset: CustomCameraPreset, segId: string, beatId: string) => {
+      setSegments((prev) =>
+        prev.map((s) =>
+          s.id === segId
+            ? {
+                ...s,
+                beats: s.beats.map((b) =>
+                  b.id === beatId
+                    ? {
+                        ...b,
+                        cameraMotion: preset.motion,
+                        customCamera: {
+                          position: preset.position,
+                          target: preset.target,
+                          fov: preset.fov,
+                        },
+                      }
+                    : b,
+                ),
+              }
+            : s,
+        ),
+      );
+      notify(
+        isAr
+          ? `تم ربط الزاوية "${preset.name}" بالجملة النشطة`
+          : `Bound angle "${preset.name}" to active beat`,
+      );
+    },
+    [isAr, notify],
+  );
+
+  const handleDeleteCustomCameraPreset = useCallback(
+    (presetId: string) => {
+      commitWorkspace((prev) => ({
+        ...prev,
+        cameraPresets: prev.cameraPresets.filter((c) => c.id !== presetId),
+      }));
+      if (authSnapshot.user?.id) {
+        deleteCameraPresetCloud(authSnapshot.user.id, presetId).catch(() => {});
+      }
+      notify(isAr ? 'تم حذف زاوية الكاميرا' : 'Deleted camera preset');
+    },
+    [authSnapshot.user?.id, commitWorkspace, isAr, notify],
+  );
+
+  // Phase 4: Timed Graphic Cues CRUD
+  const handleAddGraphicCue = useCallback(
+    (cue: Omit<GraphicCue, 'id'>) => {
+      const created: GraphicCue = { ...cue, id: `cue-${Date.now()}` };
+      setGraphicsCues((prev) => [...prev, created]);
+      setPreviewCueId(created.id);
+      notify(isAr ? `تمت إضافة بطاقة "${created.title}"` : `Added cue "${created.title}"`);
+    },
+    [isAr, notify],
+  );
+
+  const handleUpdateGraphicCue = useCallback((id: string, patch: Partial<GraphicCue>) => {
+    setGraphicsCues((prev) => prev.map((c) => (c.id === id ? { ...c, ...patch } : c)));
+  }, []);
+
+  const handleDeleteGraphicCue = useCallback((id: string) => {
+    setGraphicsCues((prev) => prev.filter((c) => c.id !== id));
+    setPreviewCueId((cur) => (cur === id ? null : cur));
+  }, []);
+
+  // Phase 4: Local Audio Import & Gain/Offset Mixing
+  const handleImportLocalAudio = useCallback(
+    async (file: File) => {
+      broadcastAudio.unlockSpeech();
+      importedAudioFileRef.current = file;
+      const handle = await broadcastAudio.playLocalAudioFile(file, undefined, undefined, {
+        gain: audioMeta?.gain ?? 1.0,
+        offsetSec: audioMeta?.offsetSec ?? 0,
+        muted: audioMeta?.muted ?? false,
+      });
+      if (handle) {
+        setAudioMeta({
+          fileName: file.name,
+          durationSec: handle.durationSec,
+          gain: audioMeta?.gain ?? 1.0,
+          offsetSec: audioMeta?.offsetSec ?? 0,
+          muted: audioMeta?.muted ?? false,
+        });
+        notify(
+          isAr
+            ? `تم استيراد وتشغيل "${file.name}" (${handle.durationSec.toFixed(1)} ث)`
+            : `Imported & playing "${file.name}" (${handle.durationSec.toFixed(1)}s)`,
+        );
+      } else {
+        notify(isAr ? 'تعذر فك ترميز ملف الصوت' : 'Could not decode audio file');
+      }
+    },
+    [audioMeta?.gain, audioMeta?.muted, audioMeta?.offsetSec, isAr, notify],
+  );
+
+  const handleUpdateAudioMeta = useCallback((patch: Partial<AudioTrackConfig>) => {
+    setAudioMeta((prev) => {
+      if (!prev) return prev;
+      const next = { ...prev, ...patch };
+      broadcastAudio.setImportedAudioGain(next.gain, next.muted);
+      return next;
+    });
+  }, []);
+
+  const handlePlayImportedAudio = useCallback(async () => {
+    if (!importedAudioFileRef.current || !audioMeta) return;
+    broadcastAudio.unlockSpeech();
+    await broadcastAudio.playLocalAudioFile(importedAudioFileRef.current, undefined, undefined, {
+      gain: audioMeta.gain,
+      offsetSec: audioMeta.offsetSec,
+      muted: audioMeta.muted,
+    });
+  }, [audioMeta]);
+
+  const handleStopImportedAudio = useCallback(() => {
+    broadcastAudio.stopImportedAudioFile();
   }, []);
 
   const voiceAvailability = broadcastAudio.getAvailableVoiceCount(isAr ? 'ar' : 'en');
@@ -866,6 +1681,9 @@ export function App() {
         cameraShot={cameraShot}
         cameraMotion={cameraMotion}
         cameraCutTick={cameraCutTick}
+        customCameraPose={customCameraPose}
+        activeGraphicCue={activeGraphicCue}
+        exportQuality={exportQuality}
         overlay={overlay}
         activeBreak={activeBreak}
         isRecording={isRecording}
@@ -899,9 +1717,13 @@ export function App() {
                   ? isAr
                     ? 'معاينة التصميم A: استوديو التحرير النهاري'
                     : 'Previewing Concept A: Daylight Editorial Loft'
-                  : isAr
-                    ? 'معاينة التصميم C: منصة المنتجات والإعلانات'
-                    : 'Previewing Concept C: Bright Brand & Demo Stage',
+                  : id === 'extended_stage'
+                    ? isAr
+                      ? 'معاينة الاستوديو الممتد (E): مساحة إنتاج واسعة'
+                      : 'Previewing Extended Stage (E): Wide Production Bay'
+                    : isAr
+                      ? 'معاينة التصميم C: منصة المنتجات والإعلانات'
+                      : 'Previewing Concept C: Bright Brand & Demo Stage',
             );
           }}
           decorState={decorState}
@@ -918,8 +1740,14 @@ export function App() {
           onShowAllDecorElements={handleShowAllDecorElements}
           onAddDecorItem={handleAddDecorItem}
           onUpdateDecorItemZone={handleUpdateDecorItemZone}
+          onUpdateDecorItem={handleUpdateDecorItem}
           onRemoveDecorItem={handleRemoveDecorItem}
           onUpdateDecorSwaps={handleUpdateDecorSwaps}
+          onChangeSpaceMode={handleChangeSpaceMode}
+          componentLibrary={componentLibrary}
+          authSnapshot={authSnapshot}
+          onSignInGoogle={handleSignInGoogle}
+          onSignOut={handleSignOut}
           onResetDecor={handleResetDecor}
           comparisonMode={comparisonMode}
           comparisonFocus={comparisonFocus}
@@ -1075,9 +1903,15 @@ export function App() {
           onToggleIntroChime={() => setIntroChime((v) => !v)}
           cameraShot={cameraShot}
           cameraMotion={cameraMotion}
-          onSelectShot={(shot, motion) => triggerCamera(shot, motion ?? cameraMotion)}
+          onSelectShot={(shot, motion) => {
+            setCustomCameraPose(null);
+            triggerCamera(shot, motion ?? cameraMotion);
+          }}
           onSelectMotion={setCameraMotion}
-          onResetCamera={() => viewportRef.current?.resetCamera()}
+          onResetCamera={() => {
+            setCustomCameraPose(null);
+            viewportRef.current?.resetCamera();
+          }}
           overlay={overlay}
           onUpdateOverlay={(patch) => setOverlay((prev) => ({ ...prev, ...patch }))}
           isRecording={isRecording}
@@ -1103,19 +1937,65 @@ export function App() {
             }
             return res ?? null;
           }}
-          onTestLocalAudioFile={async (file) => {
-            broadcastAudio.unlockSpeech();
-            const handle = await broadcastAudio.playLocalAudioFile(file);
-            if (handle) {
-              notify(
-                isAr
-                  ? `يعمل الآن "${file.name}" (${handle.durationSec.toFixed(1)} ث) عبر قناة التسجيل`
-                  : `Playing "${file.name}" (${handle.durationSec.toFixed(1)}s) through recorder bus`,
-              );
-            } else {
-              notify(isAr ? 'تعذر فك ترميز ملف الصوت المختار' : 'Could not decode selected audio file');
-            }
-          }}
+          onTestLocalAudioFile={handleImportLocalAudio}
+          projects={workspace.projects}
+          programs={workspace.programs}
+          episodes={workspace.episodes}
+          activeProjectId={activeProjectId}
+          activeProgramId={activeProgramId}
+          activeEpisodeId={activeEpisodeId}
+          onSelectProject={setActiveProjectId}
+          onSelectProgram={setActiveProgramId}
+          onCreateProject={handleCreateProject}
+          onDeleteProject={handleDeleteProject}
+          onCreateProgram={handleCreateProgram}
+          onCreateEpisode={handleCreateEpisode}
+          onSaveCurrentToEpisode={handleSaveCurrentToEpisode}
+          onLoadEpisode={handleLoadEpisode}
+          onDeleteEpisode={handleDeleteEpisode}
+          onUpdateEpisodeStatus={handleUpdateEpisodeStatus}
+          productionMode={productionMode}
+          onChangeProductionMode={setProductionMode}
+          exportQuality={exportQuality}
+          onChangeExportQuality={setExportQuality}
+          ideaBrief={ideaBrief}
+          onChangeIdeaBrief={setIdeaBrief}
+          onGenerateScriptFromIdea={handleGenerateScriptFromIdea}
+          onToggleSegmentApproval={handleToggleSegmentApproval}
+          onToggleAllScriptApproval={handleToggleAllScriptApproval}
+          onRunStandardAutoDirection={handleRunStandardAutoDirection}
+          onUpdateSegmentMeta={(segId, patch) =>
+            setSegments((prev) => prev.map((s) => (s.id === segId ? { ...s, ...patch } : s)))
+          }
+          cameraPresets={workspace.cameraPresets}
+          onCaptureCustomCameraPreset={handleCaptureCustomCameraPreset}
+          onApplyCustomCameraPreset={handleApplyCustomCameraPreset}
+          onBindCameraPresetToBeat={handleBindCameraPresetToBeat}
+          onDeleteCustomCameraPreset={handleDeleteCustomCameraPreset}
+          graphicsCues={graphicsCues}
+          previewCueId={previewCueId}
+          onPreviewCue={setPreviewCueId}
+          onAddGraphicCue={handleAddGraphicCue}
+          onUpdateGraphicCue={handleUpdateGraphicCue}
+          onDeleteGraphicCue={handleDeleteGraphicCue}
+          audioMeta={audioMeta}
+          onImportLocalAudio={handleImportLocalAudio}
+          onUpdateAudioMeta={handleUpdateAudioMeta}
+          onPlayImportedAudio={handlePlayImportedAudio}
+          onStopImportedAudio={handleStopImportedAudio}
+          creditSummary={creditSummary}
+          creditIsLiveDb={creditIsLiveDb}
+          operationCosts={operationCosts}
+          creditTransactions={creditTransactions}
+          creditReservations={creditReservations}
+          onRefreshCredits={refreshCredits}
+          onAdminLoadUsers={adminListUsersOverview}
+          onAdminLoadAuditLogs={fetchAdminAuditLogs}
+          onAdminAdjustCredits={adminAdjustCredits}
+          onAdminUpdateLimits={adminUpdateUserLimits}
+          onAdminUpdateRole={adminUpdateUserRole}
+          onAdminUpsertCost={adminUpsertOperationCost}
+          onNotify={notify}
         />
       )}
 

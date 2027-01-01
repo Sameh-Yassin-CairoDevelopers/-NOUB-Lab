@@ -28,6 +28,7 @@ function getDefaultStorage(): StorageAdapter | null {
 export function cloneDecorState(state: StudioDecorState): StudioDecorState {
   const defaults = createDefaultDecorState();
   return {
+    spaceMode: state?.spaceMode === 'extended' ? 'extended' : 'standard',
     visibility: {
       ...defaults.visibility,
       ...(state?.visibility || {}),
@@ -35,9 +36,16 @@ export function cloneDecorState(state: StudioDecorState): StudioDecorState {
     addedItems: Array.isArray(state?.addedItems)
       ? state.addedItems.map((it): StudioDecorItem => ({
           id: String(it.id),
+          ...(it.componentId ? { componentId: String(it.componentId) } : {}),
           kind: it.kind,
           zone: it.zone,
           ...(it.brandVariant ? { brandVariant: it.brandVariant } : {}),
+          ...(typeof it.scale === 'number' ? { scale: it.scale } : {}),
+          ...(typeof it.rotationOffsetDeg === 'number'
+            ? { rotationOffsetDeg: it.rotationOffsetDeg }
+            : {}),
+          ...(it.colorHex ? { colorHex: String(it.colorHex) } : {}),
+          ...(typeof it.visible === 'boolean' ? { visible: it.visible } : {}),
         }))
       : [],
     swaps: {
@@ -49,6 +57,7 @@ export function cloneDecorState(state: StudioDecorState): StudioDecorState {
 
 export function isDefaultDecorState(state: StudioDecorState): boolean {
   const def = createDefaultDecorState();
+  if ((state.spaceMode ?? 'standard') !== 'standard') return false;
   if (state.addedItems.length > 0) return false;
   for (const key of Object.keys(def.visibility) as Array<keyof typeof def.visibility>) {
     if (state.visibility[key] !== def.visibility[key]) return false;

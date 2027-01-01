@@ -100,6 +100,31 @@ describe('decorPresets persistence & non-destructive versioning', () => {
     assert.equal(isDefaultDecorState(otherStudio), true);
   });
 
+  it('preserves spaceMode and per-item scale, rotation, color, and visibility fields', () => {
+    const storage = createMemoryStorage();
+    const state = createDefaultDecorState();
+    state.spaceMode = 'extended';
+    state.addedItems.push({
+      id: 'ext-item-1',
+      componentId: 'light_softbox_stand',
+      kind: 'lighting_unit',
+      zone: 'extended_left',
+      scale: 1.25,
+      rotationOffsetDeg: -45,
+      colorHex: '#fef3c7',
+      visible: false,
+    });
+
+    saveActiveDecorForSet('extended_stage', state, storage);
+    const reloaded = loadActiveDecorForSet('extended_stage', storage);
+    assert.equal(reloaded.spaceMode, 'extended');
+    assert.equal(reloaded.addedItems[0].componentId, 'light_softbox_stand');
+    assert.equal(reloaded.addedItems[0].scale, 1.25);
+    assert.equal(reloaded.addedItems[0].rotationOffsetDeg, -45);
+    assert.equal(reloaded.addedItems[0].colorHex, '#fef3c7');
+    assert.equal(reloaded.addedItems[0].visible, false);
+  });
+
   it('resolves assetUrl cleanly without leading root slash leaks when base is relative', () => {
     const url = assetUrl('/models/anchors/business-male-01.glb');
     assert.equal(url.endsWith('models/anchors/business-male-01.glb'), true);
