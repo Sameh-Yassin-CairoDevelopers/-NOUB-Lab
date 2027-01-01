@@ -1,14 +1,16 @@
 import {
   CameraAngleId,
-  GenderGroup,
   ViewSelection,
   WorkoutId,
   WorkoutPhaseKey,
 } from '../types/sports';
+import { getAthleteById } from './athleteCatalog';
+import { getKataById, isKataId } from './kataCatalog';
+import { getDogDrillById, isDogDrillId } from './dogTrainingCatalog';
 
 export const MIN_SPEED = 0.5;
 export const MAX_SPEED = 2.0;
-export const SPEED_OPTIONS = [0.5, 1.0, 1.5] as const;
+export const SPEED_OPTIONS = [0.5, 1.0, 1.5, 2.0] as const;
 
 export interface CameraGoalSpec {
   id: CameraAngleId;
@@ -59,50 +61,64 @@ export const CAMERA_ANGLES: CameraGoalSpec[] = [
     id: 'front',
     labelAr: 'أمامي',
     labelEn: 'Front',
-    pos: [0, 1.15, 3.4],
+    pos: [0, 1.15, 3.3],
     target: [0, 0.88, 0],
   },
   {
     id: 'three_quarter',
     labelAr: 'مائل',
     labelEn: '3/4',
-    pos: [1.8, 1.25, 2.6],
+    pos: [1.75, 1.25, 2.55],
     target: [0, 0.88, 0],
   },
   {
     id: 'left',
     labelAr: 'يسار',
     labelEn: 'Left',
-    pos: [-3.0, 1.15, 0.1],
+    pos: [-2.9, 1.15, 0.1],
     target: [0, 0.88, 0],
   },
   {
     id: 'back',
     labelAr: 'خلفي',
     labelEn: 'Back',
-    pos: [0, 1.15, -3.4],
+    pos: [0, 1.15, -3.3],
     target: [0, 0.88, 0],
   },
   {
     id: 'right',
     labelAr: 'يمين',
     labelEn: 'Right',
-    pos: [3.0, 1.15, 0.1],
+    pos: [2.9, 1.15, 0.1],
     target: [0, 0.88, 0],
   },
   {
     id: 'upper',
     labelAr: 'علوي',
     labelEn: 'Upper',
-    pos: [0.2, 1.45, 1.7],
+    pos: [0.2, 1.45, 1.65],
     target: [0, 1.25, 0],
   },
   {
     id: 'face',
     labelAr: 'وجه',
     labelEn: 'Face',
-    pos: [0.1, 1.68, 0.95],
+    pos: [0.1, 1.68, 0.92],
     target: [0, 1.64, 0],
+  },
+  {
+    id: 'dog_closeup',
+    labelAr: 'الكلاب',
+    labelEn: 'K9',
+    pos: [1.18, 0.56, 1.52],
+    target: [0.35, 0.34, 0.08],
+  },
+  {
+    id: 'kennel',
+    labelAr: 'البيوت',
+    labelEn: 'Houses',
+    pos: [0, 1.32, 0.55],
+    target: [0, 0.44, -2.55],
   },
 ];
 
@@ -110,42 +126,79 @@ export function resolveCameraGoal(
   angleId: CameraAngleId,
   viewSelection: ViewSelection,
   lang: 'ar' | 'en' = 'ar',
-  gender: GenderGroup = 'female',
 ): { pos: [number, number, number]; target: [number, number, number] } {
   const base = CAMERA_ANGLES.find((a) => a.id === angleId) ?? CAMERA_ANGLES[0];
   const isAll = viewSelection === 'all';
-  const isMale = gender === 'male';
+  const sideOffset = lang === 'ar' ? 0.24 : -0.24;
 
-  if (isAll) {
-    // Generous wide framing for all 10 athletes spanning the crescent arc,
-    // shifted horizontally clear of the transparent side menu in RTL/LTR
-    const sideOffset = lang === 'ar' ? 0.38 : -0.38;
-    const wideScale = 2.05;
-    const allX = angleId === 'front' ? sideOffset : base.pos[0] * wideScale + sideOffset;
-    const allY = Math.max(1.35, base.pos[1] * 1.28);
-    const allZ = angleId === 'front' ? 6.8 : base.pos[2] * wideScale;
+  if (angleId === 'dog_closeup') {
+    if (isAll) {
+      return {
+        pos: [sideOffset * 0.35, 0.64, 3.15],
+        target: [0, 0.34, 0.08],
+      };
+    }
     return {
-      pos: [allX, allY, allZ],
-      target: [sideOffset, 0.92, 0],
+      pos: [0.46, 0.52, 1.32],
+      target: [0.36, 0.34, 0.08],
     };
   }
 
-  // Solo athlete framing: target heights calibrated to male (~1.80m) vs female (~1.70m)
-  const faceY = isMale ? 1.72 : 1.64;
+  if (angleId === 'kennel') {
+    if (isAll) {
+      return {
+        pos: [sideOffset * 0.35, 3.15, 0.95],
+        target: [0, 0.48, -2.62],
+      };
+    }
+    const houseX = viewSelection === '01' ? -1.78 : 1.78;
+    return {
+      pos: [houseX * 0.78, 1.08, -0.42],
+      target: [houseX, 0.42, -2.62],
+    };
+  }
+
+  // Wide arena / K9 agility runner framing
+  if (angleId === 'dojo_wide') {
+    const camX = lang === 'ar' ? 3.15 : -3.15;
+    const tgtX = lang === 'ar' ? 0.55 : -0.55;
+    return {
+      pos: [camX, 2.55, 7.15],
+      target: [tgtX, 0.76, 1.85],
+    };
+  }
+
+  if (isAll) {
+    // Balanced 4-character quartet + twin rear kennels with full headroom
+    const quartetScale = 1.55;
+    const allX = angleId === 'front' ? sideOffset : base.pos[0] * quartetScale + sideOffset;
+    const allY = Math.max(1.36, base.pos[1] * 1.15);
+    const allZ = angleId === 'front' ? 5.45 : base.pos[2] * quartetScale;
+    return {
+      pos: [allX, allY, allZ],
+      target: [sideOffset, 0.88, -0.35],
+    };
+  }
+
+  // Solo trainer + companion German Shepherd framing (centered as a balanced pair around X = 0)
+  const meta = getAthleteById(viewSelection);
+  const isMale = meta?.sex === 'male';
+  const faceY = isMale ? 1.7 : 1.62;
   const upperY = isMale ? 1.32 : 1.24;
-  const bodyY = isMale ? 0.94 : 0.88;
+  const bodyY = isMale ? 0.92 : 0.86;
+  const trainerFocusX = -0.22;
 
   if (angleId === 'face') {
     return {
-      pos: [base.pos[0], faceY + 0.04, base.pos[2]],
-      target: [0, faceY, 0],
+      pos: [trainerFocusX + base.pos[0], faceY + 0.04, base.pos[2]],
+      target: [trainerFocusX, faceY, 0],
     };
   }
 
   if (angleId === 'upper') {
     return {
-      pos: [base.pos[0], upperY + 0.20, base.pos[2]],
-      target: [0, upperY, 0],
+      pos: [trainerFocusX + base.pos[0], upperY + 0.2, base.pos[2]],
+      target: [trainerFocusX, upperY, 0],
     };
   }
 
@@ -177,6 +230,78 @@ export function getWorkoutPhaseLabel(
   repCount: number,
   lang: 'ar' | 'en',
 ): string {
+  if (isDogDrillId(workoutId)) {
+    const d = getDogDrillById(workoutId);
+    const total = d?.totalSteps ?? 4;
+    const safeStep = Math.max(1, Math.min(total, Math.floor(repCount) || 1));
+    if (lang === 'en') {
+      switch (phaseKey) {
+        case 'walk_in':
+          return d ? `${d.labelEn} — Cue` : 'K9 Drill Cue';
+        case 'rep':
+          return `${d?.shortEn ?? 'K9'} · Phase ${safeStep}/${total}`;
+        case 'walk_back':
+          return 'Returning to mark';
+        case 'done':
+          return `${d?.labelEn ?? 'Drill'} complete (${total}/${total})`;
+        default:
+          return 'Ready';
+      }
+    }
+    switch (phaseKey) {
+      case 'walk_in':
+        return d ? `${d.labelAr} — البداية` : 'إشارة التدريب';
+      case 'rep':
+        return `${d?.shortAr ?? 'تدريب'} · المرحلة ${safeStep} من ${total}`;
+      case 'walk_back':
+        return 'العودة لموضع الاستعداد';
+      case 'done':
+        return `تم ${d?.labelAr ?? 'التدريب'} (${total}/${total})`;
+      default:
+        return 'جاهز';
+    }
+  }
+
+  if (isKataId(workoutId)) {
+    const k = getKataById(workoutId);
+    const total = k?.totalSteps ?? 12;
+    const safeStep = Math.max(1, Math.min(total, Math.floor(repCount) || 1));
+    if (lang === 'en') {
+      switch (phaseKey) {
+        case 'walk_in':
+          return 'Entering red training square';
+        case 'pickup':
+          return 'Opening bow (Rei) & Yoi';
+        case 'rep':
+          return `Move ${safeStep} of ${total}`;
+        case 'putdown':
+          return 'Returning to Yoi & closing bow';
+        case 'walk_back':
+          return 'Returning to starting mark';
+        case 'done':
+          return `${k?.nameEn ?? 'Kata'} complete (${total}/${total})`;
+        default:
+          return 'Ready';
+      }
+    }
+    switch (phaseKey) {
+      case 'walk_in':
+        return 'دخول مربع التدريب الأحمر';
+      case 'pickup':
+        return 'تحية البداية (ري) ووضع يوي';
+      case 'rep':
+        return `الحركة ${safeStep} من ${total}`;
+      case 'putdown':
+        return 'الوقوف وتحية الختام';
+      case 'walk_back':
+        return 'الخروج والعودة لمكانه';
+      case 'done':
+        return `تمت ${k?.nameAr ?? 'الكاتا'} (${total}/${total})`;
+      default:
+        return 'جاهز';
+    }
+  }
+
   const safeRep = Math.max(1, Math.min(3, Math.floor(repCount) || 1));
   if (lang === 'en') {
     switch (phaseKey) {
@@ -221,5 +346,5 @@ export function computeFollowTargetOffset(
   active: boolean,
 ): number {
   if (!followEnabled || !active || !Number.isFinite(hipsZ)) return 0;
-  return Math.max(-0.5, Math.min(1.4, hipsZ));
+  return Math.max(-0.5, Math.min(3.2, hipsZ));
 }

@@ -1,7 +1,9 @@
 import * as THREE from 'three';
-import { AthleteRigFamily, GenderGroup, WorkoutId, WorkoutStatus } from '../types/sports';
+import { AthleteRigFamily, AthleteSex, WorkoutId, WorkoutStatus } from '../types/sports';
 import { buildWorkoutChoreography } from './workoutChoreography';
 import { BONE_INDEX, BoneName } from './humanSkeletonRig';
+import { isKataId } from '../sports/kataCatalog';
+import { isDogDrillId } from '../sports/dogTrainingCatalog';
 
 type MixamoRigMap = Partial<Record<BoneName, THREE.Bone>>;
 
@@ -13,6 +15,7 @@ const _qDeltaWorld = new THREE.Quaternion();
 const _qParentWorld = new THREE.Quaternion();
 const _qParentInv = new THREE.Quaternion();
 const _qChildWorld = new THREE.Quaternion();
+const _qFixedRest = new THREE.Quaternion();
 const _hipsWorld = new THREE.Vector3();
 
 function findRigBone(root: THREE.Object3D, name: BoneName): THREE.Bone | undefined {
@@ -198,7 +201,7 @@ export interface MixamoWorkoutPlayer {
 export function createMixamoWorkoutPlayer(
   modelRoot: THREE.Object3D,
   family: AthleteRigFamily,
-  gender: GenderGroup,
+  gender: AthleteSex,
   clips: THREE.AnimationClip[],
   track: <T extends { dispose: () => void }>(res: T) => T,
 ): MixamoWorkoutPlayer {
@@ -235,6 +238,29 @@ export function createMixamoWorkoutPlayer(
   recordAim('RightShoulder', 'RightForeArm');
   recordAim('LeftForeArm', 'LeftHand');
   recordAim('RightForeArm', 'RightHand');
+
+  // Compute straight-down adduction correction for rigs exported in wide A-pose (e.g. 01_kenji.glb)
+  const armRestFix = new Map<BoneName, THREE.Quaternion>();
+  const registerArmFix = (
+    shoulderKey: BoneName,
+    foreArmKey: BoneName,
+    handKey: BoneName,
+    targetX: number,
+    targetY: number,
+    targetZ: number,
+  ) => {
+    const aim = boneRestAimDir.get(shoulderKey);
+    if (!aim) return;
+    const targetDir = new THREE.Vector3(targetX, targetY, targetZ).normalize();
+    if (aim.dot(targetDir) < Math.cos(THREE.MathUtils.degToRad(12))) {
+      const qFix = new THREE.Quaternion().setFromUnitVectors(aim, targetDir);
+      armRestFix.set(shoulderKey, qFix);
+      armRestFix.set(foreArmKey, qFix.clone());
+      armRestFix.set(handKey, qFix.clone());
+    }
+  };
+  registerArmFix('LeftShoulder', 'LeftForeArm', 'LeftHand', 0.08, -0.996, 0.02);
+  registerArmFix('RightShoulder', 'RightForeArm', 'RightHand', -0.08, -0.996, 0.02);
 
   const idleClip =
     clips.find((c) => c.name.toLowerCase() === 'idle') ||
@@ -373,13 +399,22 @@ export function createMixamoWorkoutPlayer(
     }
   };
 
-  const syncProxyToRealRig = () => {
+  const syncProxyToRealRig = (useArmFix: boolean) => {
     restoreRestPose();
     proxyGroup.updateMatrixWorld(true);
 
     if (hipsBone) {
-      _vDir.copy(proxyBones.Hips.position).sub(proxyRig.restHipsPos);
-      hipsBone.position.copy(hipsRestPos).addScaledVector(_vDir, hipsBindScaleRatio);
+      if (hipsBone.parent) {
+        // Transform target hips position from modelRoot local space directly into hipsBone.parent local space
+        // so rotated Biped/Bip01 pelvis roots walk straight along +Z instead of sideways.
+        _vTarget.copy(proxyBones.Hips.position);
+        modelRoot.localToWorld(_vTarget);
+        hipsBone.parent.worldToLocal(_vTarget);
+        hipsBone.position.copy(_vTarget);
+      } else {
+        _vDir.copy(proxyBones.Hips.position).sub(proxyRig.restHipsPos);
+        hipsBone.position.copy(hipsRestPos).addScaledVector(_vDir, hipsBindScaleRatio);
+      }
     }
 
     const order: BoneName[] = [
@@ -410,8 +445,15 @@ export function createMixamoWorkoutPlayer(
       const restWQ = restWorldQuats.get(key);
       if (!realBone || !realBone.parent || !restWQ) continue;
 
+      const fixQ = useArmFix ? armRestFix.get(key) : undefined;
+      if (fixQ) {
+        _qFixedRest.copy(fixQ).multiply(restWQ);
+      } else {
+        _qFixedRest.copy(restWQ);
+      }
+
       proxyBone.getWorldQuaternion(_qDeltaWorld);
-      _qChildWorld.copy(_qDeltaWorld).multiply(restWQ);
+      _qChildWorld.copy(_qDeltaWorld).multiply(_qFixedRest);
 
       realBone.parent.updateMatrixWorld(true);
       realBone.parent.getWorldQuaternion(_qParentWorld);
@@ -479,7 +521,7 @@ export function createMixamoWorkoutPlayer(
 
     wasInWorkout = true;
     const wState = choreo.update(dt, workoutId, playing, version);
-    syncProxyToRealRig();
+    syncProxyToRealRig(isKataId(workoutId) || isDogDrillId(workoutId));
 
     if (
       workoutId === 'barbell_curl' &&
@@ -522,9 +564,12 @@ export function createMixamoWorkoutPlayer(
         time: wState.time,
         duration: wState.duration,
         repCount: wState.repCount,
+        totalSteps: wState.totalSteps,
+        stepLabelAr: wState.stepLabelAr,
+        stepLabelEn: wState.stepLabelEn,
         phaseKey: wState.phaseKey,
       },
-      followZ: Math.max(-0.5, Math.min(1.4, wState.hipsBodyM.z)),
+      followZ: Math.max(-0.5, Math.min(3.2, wState.hipsBodyM.z)),
     };
   };
 

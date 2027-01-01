@@ -1,18 +1,20 @@
 import React, { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+import { RectAreaLightUniformsLib } from 'three/examples/jsm/lights/RectAreaLightUniformsLib.js';
 import { buildStudioEnvironmentScene } from '../engine/textures';
 import { AthletesSceneHandle, buildAthletesScene } from '../scene/buildAthletesScene';
 import {
   AthleteId,
   CameraAngleId,
   ControlMode,
-  GenderGroup,
   ViewSelection,
   WorkoutId,
   WorkoutStatus,
 } from '../types/sports';
 import { computeFollowTargetOffset, resolveCameraGoal } from '../sports/workoutRules';
+import { isKataId } from '../sports/kataCatalog';
+import { isDogDrillId } from '../sports/dogTrainingCatalog';
 
 export interface CameraRequest {
   id: number;
@@ -25,7 +27,6 @@ export interface ZoomRequest {
 }
 
 interface SportsViewportProps {
-  gender: GenderGroup;
   viewSelection: ViewSelection;
   controlMode: ControlMode;
   activeWorkout: WorkoutId | null;
@@ -38,6 +39,7 @@ interface SportsViewportProps {
   lang: 'ar' | 'en';
   cameraRequest: CameraRequest | null;
   zoomRequest: ZoomRequest | null;
+  dogsInKennel: boolean;
   onSelectAthlete: (id: AthleteId) => void;
   onWorkoutStatus: (status: WorkoutStatus) => void;
   onReady?: () => void;
@@ -60,7 +62,6 @@ function detectSoftwareGl(gl: WebGLRenderingContext | WebGL2RenderingContext): b
 }
 
 export const SportsViewport: React.FC<SportsViewportProps> = ({
-  gender,
   viewSelection,
   controlMode,
   activeWorkout,
@@ -73,6 +74,7 @@ export const SportsViewport: React.FC<SportsViewportProps> = ({
   lang,
   cameraRequest,
   zoomRequest,
+  dogsInKennel,
   onSelectAthlete,
   onWorkoutStatus,
   onReady,
@@ -83,7 +85,6 @@ export const SportsViewport: React.FC<SportsViewportProps> = ({
   const [loadError, setLoadError] = useState<string | null>(null);
 
   const propsRef = useRef({
-    gender,
     viewSelection,
     controlMode,
     activeWorkout,
@@ -94,12 +95,12 @@ export const SportsViewport: React.FC<SportsViewportProps> = ({
     stageBgHex,
     isDarkTheme,
     lang,
+    dogsInKennel,
     onSelectAthlete,
     onWorkoutStatus,
     onReady,
   });
   propsRef.current = {
-    gender,
     viewSelection,
     controlMode,
     activeWorkout,
@@ -110,23 +111,17 @@ export const SportsViewport: React.FC<SportsViewportProps> = ({
     stageBgHex,
     isDarkTheme,
     lang,
+    dogsInKennel,
     onSelectAthlete,
     onWorkoutStatus,
     onReady,
   };
 
   const sceneRef = useRef<THREE.Scene | null>(null);
-  const rendererCapsRef = useRef<{ maxAnisotropy: number; isSoftwareGl: boolean }>({
-    maxAnisotropy: 4,
-    isSoftwareGl: false,
-  });
   const athletesRef = useRef<AthletesSceneHandle | null>(null);
   const cameraRef = useRef<THREE.PerspectiveCamera | null>(null);
   const controlsRef = useRef<OrbitControls | null>(null);
   const camGoalRef = useRef<{ pos: THREE.Vector3; target: THREE.Vector3 } | null>(null);
-
-  const swapGenderRef = useRef<((nextGender: GenderGroup) => void) | null>(null);
-  const mountedGenderRef = useRef<GenderGroup>(gender);
 
   // Sync theme backdrop & horizon-matched fog immediately without remounting WebGL
   useEffect(() => {
@@ -140,13 +135,6 @@ export const SportsViewport: React.FC<SportsViewportProps> = ({
     }
     athletesRef.current?.applyTheme(stageBgHex, isDarkTheme);
   }, [stageBgHex, isDarkTheme]);
-
-  // Swap Female (10) <-> Male (10) only when gender actually toggles after mount
-  useEffect(() => {
-    if (mountedGenderRef.current === gender) return;
-    mountedGenderRef.current = gender;
-    swapGenderRef.current?.(gender);
-  }, [gender]);
 
   // Sync OrbitControls interaction mode
   useEffect(() => {
@@ -175,24 +163,24 @@ export const SportsViewport: React.FC<SportsViewportProps> = ({
     }
   }, [controlMode]);
 
-  // Handle explicit camera angle requests
+  // Smoothly reframe when switching between all 4, solo pair, or RTL/LTR
+  useEffect(() => {
+    const goal = resolveCameraGoal('front', viewSelection, lang);
+    camGoalRef.current = {
+      pos: new THREE.Vector3(...goal.pos),
+      target: new THREE.Vector3(...goal.target),
+    };
+  }, [viewSelection, lang]);
+
+  // Handle explicit camera angle requests (runs after viewSelection reframe so explicit angle wins)
   useEffect(() => {
     if (!cameraRequest) return;
-    const goal = resolveCameraGoal(cameraRequest.angle, viewSelection, lang, gender);
+    const goal = resolveCameraGoal(cameraRequest.angle, viewSelection, lang);
     camGoalRef.current = {
       pos: new THREE.Vector3(...goal.pos),
       target: new THREE.Vector3(...goal.target),
     };
-  }, [cameraRequest, viewSelection, lang, gender]);
-
-  // Smoothly reframe when switching between all 10, solo athlete, gender, or RTL/LTR
-  useEffect(() => {
-    const goal = resolveCameraGoal('front', viewSelection, lang, gender);
-    camGoalRef.current = {
-      pos: new THREE.Vector3(...goal.pos),
-      target: new THREE.Vector3(...goal.target),
-    };
-  }, [viewSelection, lang, gender]);
+  }, [cameraRequest, viewSelection, lang]);
 
   // Handle zoom +/- requests
   useEffect(() => {
@@ -202,7 +190,7 @@ export const SportsViewport: React.FC<SportsViewportProps> = ({
     if (!cam || !controls) return;
     const offset = cam.position.clone().sub(controls.target);
     const factor = zoomRequest.direction === 'in' ? 0.78 : 1.26;
-    const nextDist = THREE.MathUtils.clamp(offset.length() * factor, 0.8, 12.5);
+    const nextDist = THREE.MathUtils.clamp(offset.length() * factor, 0.8, 10.5);
     offset.setLength(nextDist);
     camGoalRef.current = {
       pos: controls.target.clone().add(offset),
@@ -225,7 +213,7 @@ export const SportsViewport: React.FC<SportsViewportProps> = ({
     renderer.setSize(container.clientWidth || 800, container.clientHeight || 600);
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.05;
+    renderer.toneMappingExposure = 1.04;
     renderer.shadowMap.enabled = !isSoftwareGl;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     container.appendChild(renderer.domElement);
@@ -233,7 +221,6 @@ export const SportsViewport: React.FC<SportsViewportProps> = ({
     const maxAnisotropy = isSoftwareGl
       ? 1
       : Math.min(8, renderer.capabilities.getMaxAnisotropy());
-    rendererCapsRef.current = { maxAnisotropy, isSoftwareGl };
 
     const scene = new THREE.Scene();
     const initialBg = new THREE.Color(propsRef.current.stageBgHex);
@@ -241,71 +228,69 @@ export const SportsViewport: React.FC<SportsViewportProps> = ({
     scene.fog = new THREE.FogExp2(initialBg.getHex(), 0.032);
     sceneRef.current = scene;
 
-    const mountGender = (targetGender: GenderGroup) => {
-      setIsLoaded(false);
-      setLoadPct(0);
-      setLoadError(null);
-      const prev = athletesRef.current;
-      if (prev) {
-        scene.remove(prev.group);
-        prev.dispose();
-        athletesRef.current = null;
-      }
-      const nextAthletes = buildAthletesScene({
-        gender: targetGender,
-        maxAnisotropy,
-        isSoftwareGl,
-        initialBgHex: propsRef.current.stageBgHex,
-        onProgress: (pct) => setLoadPct(pct),
-        onReady: () => {
-          nextAthletes.applyTheme(propsRef.current.stageBgHex, propsRef.current.isDarkTheme);
-          setIsLoaded(true);
-          propsRef.current.onReady?.();
-        },
-        onError: (msg) => setLoadError(msg),
-      });
-      athletesRef.current = nextAthletes;
-      scene.add(nextAthletes.group);
-    };
-    swapGenderRef.current = mountGender;
-    mountedGenderRef.current = propsRef.current.gender;
-    mountGender(propsRef.current.gender);
+    const nextAthletes = buildAthletesScene({
+      maxAnisotropy,
+      isSoftwareGl,
+      initialBgHex: propsRef.current.stageBgHex,
+      onProgress: (pct) => setLoadPct(pct),
+      onReady: () => {
+        nextAthletes.applyTheme(propsRef.current.stageBgHex, propsRef.current.isDarkTheme);
+        setIsLoaded(true);
+        propsRef.current.onReady?.();
+      },
+      onError: (msg) => setLoadError(msg),
+    });
+    athletesRef.current = nextAthletes;
+    scene.add(nextAthletes.group);
 
     // Studio environment reflections (PMREM)
     const pmrem = new THREE.PMREMGenerator(renderer);
     const envScene = buildStudioEnvironmentScene();
     const envRT = pmrem.fromScene(envScene, 0.04);
     scene.environment = envRT.texture;
-    scene.environmentIntensity = 0.68;
+    scene.environmentIntensity = 0.65;
     pmrem.dispose();
 
-    // Crisp 3-point warm/cool studio lighting spanning full 10-athlete crescent
-    const hemi = new THREE.HemisphereLight(0xf6f9ff, 0x1e2c3a, 0.82);
+    // Balanced 3-point warm/cool studio lighting tuned for rich golden yellow & crisp jet-black
+    const hemi = new THREE.HemisphereLight(0xf6f9ff, 0x1e2c3a, 0.85);
     scene.add(hemi);
 
-    const keyLight = new THREE.DirectionalLight(0xfff4e4, 2.25);
-    keyLight.position.set(3.5, 5.5, 4.8);
+    const keyLight = new THREE.DirectionalLight(0xfff6e9, 2.15);
+    keyLight.position.set(2.9, 5.1, 4.4);
     if (!isSoftwareGl) {
       keyLight.castShadow = true;
-      keyLight.shadow.mapSize.set(1024, 1024);
+      keyLight.shadow.mapSize.set(2048, 2048);
       keyLight.shadow.camera.near = 0.5;
-      keyLight.shadow.camera.far = 20;
-      keyLight.shadow.camera.left = -5.5;
-      keyLight.shadow.camera.right = 5.5;
-      keyLight.shadow.camera.top = 3.5;
-      keyLight.shadow.camera.bottom = -1.5;
-      keyLight.shadow.bias = -0.0006;
-      keyLight.shadow.normalBias = 0.025;
+      keyLight.shadow.camera.far = 18;
+      keyLight.shadow.camera.left = -3.8;
+      keyLight.shadow.camera.right = 3.8;
+      keyLight.shadow.camera.top = 3.2;
+      keyLight.shadow.camera.bottom = -1.8;
+      keyLight.shadow.bias = -0.0004;
+      keyLight.shadow.normalBias = 0.02;
     }
     scene.add(keyLight);
 
-    const fillLight = new THREE.DirectionalLight(0xaad2ff, 0.92);
-    fillLight.position.set(-4.5, 3.0, 3.2);
+    const fillLight = new THREE.DirectionalLight(0xb8d7ff, 0.92);
+    fillLight.position.set(-4.1, 2.9, 3.2);
     scene.add(fillLight);
 
-    const rimLight = new THREE.DirectionalLight(0xffe1a8, 1.05);
-    rimLight.position.set(0.4, 3.4, -4.6);
+    const rimLight = new THREE.DirectionalLight(0xffe5b8, 1.08);
+    rimLight.position.set(0.4, 3.4, -4.0);
     scene.add(rimLight);
+
+    if (!isSoftwareGl) {
+      RectAreaLightUniformsLib.init();
+      const softboxKey = new THREE.RectAreaLight(0xfff5e4, 2.1, 3.6, 2.4);
+      softboxKey.position.set(2.4, 2.7, 3.8);
+      softboxKey.lookAt(0, 0.9, 0.3);
+      scene.add(softboxKey);
+
+      const softboxCool = new THREE.RectAreaLight(0xc4dcff, 1.15, 3.2, 2.2);
+      softboxCool.position.set(-2.8, 2.2, 3.2);
+      softboxCool.lookAt(0, 0.85, 0.2);
+      scene.add(softboxCool);
+    }
 
     const camera = new THREE.PerspectiveCamera(
       36,
@@ -317,7 +302,6 @@ export const SportsViewport: React.FC<SportsViewportProps> = ({
       'front',
       propsRef.current.viewSelection,
       propsRef.current.lang,
-      propsRef.current.gender,
     );
     camera.position.set(...startGoal.pos);
     cameraRef.current = camera;
@@ -327,7 +311,7 @@ export const SportsViewport: React.FC<SportsViewportProps> = ({
     controls.dampingFactor = 0.08;
     controls.target.set(...startGoal.target);
     controls.minDistance = 0.8;
-    controls.maxDistance = 12.5;
+    controls.maxDistance = 13.5;
     controls.maxPolarAngle = Math.PI * 0.495;
     controls.update();
     controlsRef.current = controls;
@@ -337,7 +321,7 @@ export const SportsViewport: React.FC<SportsViewportProps> = ({
     };
     controls.addEventListener('start', cancelGoal);
 
-    // Click in 3D canvas directly selects clicked athlete (`#01`..`#10`)
+    // Click in 3D canvas directly selects clicked athlete (`#01`..`#03`)
     const raycaster = new THREE.Raycaster();
     const pointerNdc = new THREE.Vector2();
     let pointerDownPos = { x: 0, y: 0 };
@@ -453,6 +437,7 @@ export const SportsViewport: React.FC<SportsViewportProps> = ({
             p.workoutPlaying,
             p.workoutVersion,
             p.workoutSpeed,
+            p.dogsInKennel,
           )
         : {
             status: {
@@ -466,16 +451,37 @@ export const SportsViewport: React.FC<SportsViewportProps> = ({
             followZ: 0,
           };
 
-      if (status.active && !prevWorkoutActive && p.viewSelection !== 'all') {
-        const workoutGoal = resolveCameraGoal('three_quarter', p.viewSelection, p.lang, p.gender);
-        camGoalRef.current = {
-          pos: new THREE.Vector3(
-            workoutGoal.pos[0] * 1.12,
-            workoutGoal.pos[1] + 0.06,
-            workoutGoal.pos[2] * 1.1,
-          ),
-          target: new THREE.Vector3(workoutGoal.target[0], 0.85, 0.4),
-        };
+      if (status.active && !prevWorkoutActive) {
+        if (isKataId(p.activeWorkout) && p.viewSelection !== 'all') {
+          const dojoGoal = resolveCameraGoal('dojo_wide', p.viewSelection, p.lang);
+          camGoalRef.current = {
+            pos: new THREE.Vector3(...dojoGoal.pos),
+            target: new THREE.Vector3(...dojoGoal.target),
+          };
+        } else if (isDogDrillId(p.activeWorkout)) {
+          if (p.viewSelection === 'all') {
+            camGoalRef.current = {
+              pos: new THREE.Vector3(p.lang === 'ar' ? 0.45 : -0.45, 2.28, 6.25),
+              target: new THREE.Vector3(p.lang === 'ar' ? 0.22 : -0.22, 0.58, 1.08),
+            };
+          } else {
+            const side = p.lang === 'ar' ? 2.55 : -2.55;
+            camGoalRef.current = {
+              pos: new THREE.Vector3(side, 1.85, 4.95),
+              target: new THREE.Vector3(0.18, 0.56, 1.15),
+            };
+          }
+        } else if (p.viewSelection !== 'all') {
+          const workoutGoal = resolveCameraGoal('three_quarter', p.viewSelection, p.lang);
+          camGoalRef.current = {
+            pos: new THREE.Vector3(
+              workoutGoal.pos[0] * 1.12,
+              workoutGoal.pos[1] + 0.06,
+              workoutGoal.pos[2] * 1.1,
+            ),
+            target: new THREE.Vector3(workoutGoal.target[0], 0.85, 0.4),
+          };
+        }
       }
       prevWorkoutActive = status.active;
 
@@ -549,7 +555,6 @@ export const SportsViewport: React.FC<SportsViewportProps> = ({
         container.removeChild(renderer.domElement);
       }
       sceneRef.current = null;
-      swapGenderRef.current = null;
     };
   }, []);
 
@@ -568,14 +573,14 @@ export const SportsViewport: React.FC<SportsViewportProps> = ({
               className="h-full rounded-full transition-all duration-200"
               style={{
                 width: `${Math.max(10, loadPct)}%`,
-                backgroundColor: '#FACC15',
+                backgroundColor: '#FFD000',
               }}
             />
           </div>
           <span className="text-[11px] font-bold tracking-wide text-amber-200 whitespace-nowrap">
             {lang === 'ar'
-              ? `جارٍ تجهيز الـ 10 تصاميم (${loadPct}%)`
-              : `Preparing 10 designs (${loadPct}%)`}
+              ? `جارٍ تجهيز المدربين والجيرمن شيبرد (${loadPct}%)`
+              : `Preparing trainers & German Shepherds (${loadPct}%)`}
           </span>
         </div>
       )}

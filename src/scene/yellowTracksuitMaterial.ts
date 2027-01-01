@@ -4,18 +4,17 @@ import { AthleteDesignMeta } from '../types/sports';
 export interface RigLandmarks {
   height: number;
   neckY: number;
+  neckZ: number;
+  chestZ: number;
   hipsY: number;
   ankleY: number;
-  armX: number;
-  armY: number;
-  armZ: number;
-  handX: number;
-  handZ: number;
-  footX: number;
-  footZ: number;
+  armPos: THREE.Vector3;
+  forearmPos: THREE.Vector3;
+  handPos: THREE.Vector3;
+  thighPos: THREE.Vector3;
+  calfPos: THREE.Vector3;
+  footPos: THREE.Vector3;
 }
-
-const _v = new THREE.Vector3();
 
 function findNamedBone(root: THREE.Object3D, candidateNames: string[]): THREE.Object3D | null {
   for (const name of candidateNames) {
@@ -35,7 +34,7 @@ function findNamedBone(root: THREE.Object3D, candidateNames: string[]): THREE.Ob
 
 /**
  * Normalizes a loaded GLTF scene so feet rest flush at y = 0, centered on X/Z,
- * scaled proportionally to `meta.targetHeightM`, and returns anatomical landmarks in meters.
+ * scaled proportionally to `meta.targetHeightM`, and returns anatomical bone coordinates.
  */
 export function normalizeAthleteRoot(
   modelRoot: THREE.Object3D,
@@ -73,16 +72,54 @@ export function normalizeAthleteRoot(
     return new THREE.Vector3().setFromMatrixPosition(b.matrixWorld);
   };
 
-  const neck = getBoneWorld(['Neck', 'neck', 'Bip01 Neck'], 0, height * 0.82, 0);
-  const hips = getBoneWorld(['Hips', 'hips', 'Bip01 Pelvis'], 0, height * 0.53, 0);
-  const lFoot = getBoneWorld(['LeftFoot', 'leftFoot', 'Bip01 L Foot'], 0.11, height * 0.06, -0.02);
-  const lHand = getBoneWorld(['LeftHand', 'leftHand', 'Bip01 L Hand'], 0.54, height * 0.62, 0.05);
+  const neck = getBoneWorld(['Neck', 'neck', 'Bip01 Neck'], 0, height * 0.83, -0.04);
+  const chest = getBoneWorld(['Spine2', 'Bip01 Spine2', 'Bip01 Spine1'], 0, height * 0.72, -0.04);
+  const hips = getBoneWorld(['Hips', 'hips', 'Bip01 Pelvis'], 0, height * 0.52, 0);
+
   const lArm = getBoneWorld(
     ['LeftArm', 'leftArm', 'Bip01 L UpperArm'],
-    0.18,
-    height * 0.80,
-    -0.02,
+    0.19,
+    height * 0.79,
+    -0.04,
   );
+  const lForearm = getBoneWorld(
+    ['LeftForeArm', 'leftForeArm', 'Bip01 L Forearm'],
+    0.38,
+    height * 0.68,
+    -0.04,
+  );
+  const lHand = getBoneWorld(
+    ['LeftHand', 'leftHand', 'Bip01 L Hand'],
+    0.54,
+    height * 0.59,
+    0.05,
+  );
+
+  const lThigh = getBoneWorld(
+    ['LeftUpLeg', 'leftUpLeg', 'Bip01 L Thigh'],
+    0.087,
+    hips.y,
+    hips.z,
+  );
+  const lCalf = getBoneWorld(
+    ['LeftLeg', 'leftLeg', 'Bip01 L Calf'],
+    0.104,
+    height * 0.28,
+    0,
+  );
+  const lFoot = getBoneWorld(
+    ['LeftFoot', 'leftFoot', 'Bip01 L Foot'],
+    0.115,
+    height * 0.057,
+    -0.03,
+  );
+
+  lArm.x = Math.abs(lArm.x);
+  lForearm.x = Math.abs(lForearm.x);
+  lHand.x = Math.abs(lHand.x);
+  lThigh.x = Math.abs(lThigh.x);
+  lCalf.x = Math.abs(lCalf.x);
+  lFoot.x = Math.abs(lFoot.x);
 
   modelRoot.traverse((obj) => {
     if ((obj as THREE.Mesh).isMesh) {
@@ -96,222 +133,29 @@ export function normalizeAthleteRoot(
   return {
     height,
     neckY: neck.y,
+    neckZ: neck.z,
+    chestZ: chest.z,
     hipsY: hips.y,
-    ankleY: Math.max(0.06, lFoot.y - 0.008),
-    armX: Math.abs(lArm.x),
-    armY: lArm.y,
-    armZ: lArm.z,
-    handX: Math.abs(lHand.x),
-    handZ: lHand.z,
-    footX: Math.abs(lFoot.x),
-    footZ: lFoot.z,
+    ankleY: Math.max(0.068, lFoot.y - 0.008),
+    armPos: lArm,
+    forearmPos: lForearm,
+    handPos: lHand,
+    thighPos: lThigh,
+    calfPos: lCalf,
+    footPos: lFoot,
   };
 }
 
 /**
- * Stamps true resting skinned body coordinates `aBodyPos` (meters relative to grounded athlete root)
- * onto every mesh geometry so shader stripes and outfit cutoffs stay locked across animations
- * even on KHR_mesh_quantization models.
+ * Upgrades Kenji & Maya's natural GLB textures into physically-calibrated MeshPhysicalMaterial shaders:
+ * - Natural warm skin tone micro-specular & balanced subsurface roughness on head/face/arms
+ * - Woven cotton/athletic fabric sheen on apparel
+ * - Crisp double-sided feathered hair card opacity & soft hair sheen
+ * - Clean subtle IBL wrap reflections without altering natural clothing or skin colors.
  */
-function stampRestBodyCoords(mesh: THREE.Mesh, modelRoot: THREE.Object3D): void {
-  const geom = mesh.geometry;
-  const posAttr = geom.getAttribute('position');
-  if (!posAttr) return;
-
-  const rootInv = new THREE.Matrix4().copy(modelRoot.matrixWorld).invert();
-  const meshToBody = new THREE.Matrix4().multiplyMatrices(rootInv, mesh.matrixWorld);
-  const skinned = (mesh as THREE.SkinnedMesh).isSkinnedMesh ? (mesh as THREE.SkinnedMesh) : null;
-  const arr = new Float32Array(posAttr.count * 3);
-
-  for (let i = 0; i < posAttr.count; i++) {
-    if (skinned) {
-      skinned.getVertexPosition(i, _v);
-    } else {
-      _v.fromBufferAttribute(posAttr, i);
-    }
-    _v.applyMatrix4(meshToBody);
-    arr[i * 3] = _v.x;
-    arr[i * 3 + 1] = _v.y;
-    arr[i * 3 + 2] = _v.z;
-  }
-
-  geom.setAttribute('aBodyPos', new THREE.BufferAttribute(arr, 3));
-}
-
-function buildYellowTracksuitShader(
-  mat: THREE.MeshStandardMaterial,
-  zone: 'rocket_top' | 'rocket_pants' | 'rocket_shoes' | 'bip01_body' | 'full_tpose_body',
-  meta: AthleteDesignMeta,
-  landmarks: RigLandmarks,
-): void {
-  const yellow = new THREE.Color(meta.yellowHex);
-  const stripe = new THREE.Color(meta.stripeHex);
-
-  mat.metalness = 0.04;
-  mat.roughness = zone === 'rocket_shoes' ? 0.44 : 0.62;
-  mat.envMapIntensity = 0.62;
-  mat.color.setHex(0xffffff);
-  mat.customProgramCacheKey = () => `yellow_suit_v3_${meta.gender}_${meta.id}_${zone}`;
-
-  mat.onBeforeCompile = (shader) => {
-    shader.uniforms.uSuitYellow = { value: yellow };
-    shader.uniforms.uSuitStripe = { value: stripe };
-    shader.uniforms.uNeckY = { value: landmarks.neckY };
-    shader.uniforms.uHipsY = { value: landmarks.hipsY };
-    shader.uniforms.uAnkleY = { value: landmarks.ankleY };
-    shader.uniforms.uArmX = { value: landmarks.armX };
-    shader.uniforms.uArmZ = { value: landmarks.armZ };
-    shader.uniforms.uHandX = { value: landmarks.handX };
-    shader.uniforms.uHandZ = { value: landmarks.handZ };
-    shader.uniforms.uFootX = { value: landmarks.footX };
-    shader.uniforms.uFootZ = { value: landmarks.footZ };
-
-    shader.vertexShader = shader.vertexShader
-      .replace(
-        '#include <common>',
-        `#include <common>
-        attribute vec3 aBodyPos;
-        varying vec3 vBodyPos;`,
-      )
-      .replace(
-        '#include <begin_vertex>',
-        `#include <begin_vertex>
-        vBodyPos = aBodyPos;`,
-      );
-
-    // Inject AFTER #include <map_fragment> so sampled texture luminance provides natural fabric folds
-    shader.fragmentShader = shader.fragmentShader
-      .replace(
-        '#include <common>',
-        `#include <common>
-        uniform vec3 uSuitYellow;
-        uniform vec3 uSuitStripe;
-        uniform float uNeckY;
-        uniform float uHipsY;
-        uniform float uAnkleY;
-        uniform float uArmX;
-        uniform float uArmZ;
-        uniform float uHandX;
-        uniform float uHandZ;
-        uniform float uFootX;
-        uniform float uFootZ;
-        varying vec3 vBodyPos;`,
-      )
-      .replace(
-        '#include <map_fragment>',
-        `#include <map_fragment>
-        vec3 origCol = diffuseColor.rgb;
-        float origLum = dot(origCol, vec3(0.299, 0.587, 0.114));
-        float foldShade = clamp(0.76 + (origLum - 0.35) * 0.52, 0.58, 1.12);
-        vec3 suitCol = uSuitYellow * foldShade;
-
-        ${
-          zone === 'rocket_top'
-            ? `
-          float armRatio = clamp((abs(vBodyPos.x) - uArmX) / max(0.06, uHandX - uArmX), 0.0, 1.0);
-          float sleeveZ = mix(uArmZ, uHandZ, armRatio);
-          float onArmStripe = smoothstep(0.036, 0.017, abs(vBodyPos.z - sleeveZ))
-            * smoothstep(uArmX - 0.005, uArmX + 0.025, abs(vBodyPos.x));
-          float onZipper = step(uArmZ + 0.035, vBodyPos.z)
-            * smoothstep(0.009, 0.004, abs(vBodyPos.x))
-            * step(uHipsY - 0.02, vBodyPos.y);
-          float onCollar = smoothstep(uNeckY - 0.052, uNeckY - 0.018, vBodyPos.y)
-            * step(abs(vBodyPos.x), 0.105);
-          float blackMask = clamp(max(onArmStripe, max(onZipper, onCollar)), 0.0, 1.0);
-          diffuseColor.rgb = mix(suitCol, uSuitStripe * (0.78 + foldShade * 0.22), blackMask);
-          `
-            : zone === 'rocket_pants'
-              ? `
-          float onLegStripe = smoothstep(0.025, 0.013, abs(vBodyPos.z - uFootZ))
-            * smoothstep(uFootX + 0.014, uFootX + 0.036, abs(vBodyPos.x));
-          diffuseColor.rgb = mix(suitCol, uSuitStripe * (0.78 + foldShade * 0.22), onLegStripe);
-          `
-              : zone === 'rocket_shoes'
-                ? `
-          if (vBodyPos.y < 0.022) {
-            diffuseColor.rgb = vec3(0.86, 0.87, 0.89);
-          } else {
-            float shoeTrim = smoothstep(0.060, 0.044, vBodyPos.y) * smoothstep(0.024, 0.038, vBodyPos.y);
-            diffuseColor.rgb = mix(vec3(0.07, 0.08, 0.10), uSuitYellow, shoeTrim * 0.78);
-          }
-          `
-                : zone === 'bip01_body'
-                  ? `
-          // Unified Rocketbox Bip01 body mesh: keep bare hands natural Beyond wrist, style suit & sneakers cleanly
-          float isHand = smoothstep(max(0.42, uHandX - 0.046), max(0.45, uHandX - 0.012), abs(vBodyPos.x));
-          vec3 clothed = origCol;
-          if (vBodyPos.y < uAnkleY - 0.008) {
-            clothed = vBodyPos.y < 0.024
-              ? vec3(0.86, 0.87, 0.89)
-              : mix(vec3(0.07, 0.08, 0.10), uSuitYellow, smoothstep(0.026, 0.052, vBodyPos.y) * 0.75);
-          } else if (vBodyPos.y < uHipsY + 0.025) {
-            float onLegStripe = smoothstep(0.026, 0.014, abs(vBodyPos.z - uFootZ))
-              * smoothstep(uFootX + 0.014, uFootX + 0.036, abs(vBodyPos.x));
-            clothed = mix(suitCol, uSuitStripe * (0.78 + foldShade * 0.22), onLegStripe);
-          } else {
-            float armRatio = clamp((abs(vBodyPos.x) - uArmX) / max(0.06, uHandX - uArmX), 0.0, 1.0);
-            float sleeveZ = mix(uArmZ, uHandZ, armRatio);
-            float onArmStripe = smoothstep(0.036, 0.017, abs(vBodyPos.z - sleeveZ))
-              * smoothstep(uArmX - 0.005, uArmX + 0.025, abs(vBodyPos.x));
-            float onZipper = step(uArmZ + 0.035, vBodyPos.z)
-              * smoothstep(0.009, 0.004, abs(vBodyPos.x));
-            float onCollar = smoothstep(uNeckY - 0.052, uNeckY - 0.018, vBodyPos.y)
-              * step(abs(vBodyPos.x), 0.11);
-            float bMask = clamp(max(onArmStripe, max(onZipper, onCollar)), 0.0, 1.0);
-            clothed = mix(suitCol, uSuitStripe * (0.78 + foldShade * 0.22), bMask);
-          }
-          diffuseColor.rgb = mix(clothed, origCol, isHand);
-          `
-                  : `
-          // Combined RPM T-pose body mesh (Nova): preserve head, hair, neck throat, bare forearms/hands
-          float isHead = step(uNeckY - 0.014, vBodyPos.y) * step(abs(vBodyPos.x), 0.22);
-          float isHand = smoothstep(max(0.48, uHandX - 0.065), max(0.52, uHandX - 0.025), abs(vBodyPos.x));
-          float isSkinTone = step(origCol.g * 1.12, origCol.r) * step(0.18, origCol.r);
-          float isBareArm = step(0.24, abs(vBodyPos.x)) * step(uHipsY, vBodyPos.y) * isSkinTone;
-          float isNeckSkin = step(uNeckY - 0.16, vBodyPos.y)
-            * step(abs(vBodyPos.x), 0.095)
-            * step(uArmZ + 0.015, vBodyPos.z)
-            * isSkinTone;
-          float keepNatural = clamp(max(max(isHead, isHand), max(isBareArm, isNeckSkin)), 0.0, 1.0);
-
-          vec3 clothedCol = origCol;
-          if (vBodyPos.y < uAnkleY - 0.008) {
-            clothedCol = vBodyPos.y < 0.024
-              ? vec3(0.86, 0.87, 0.89)
-              : mix(vec3(0.07, 0.08, 0.10), uSuitYellow, smoothstep(0.026, 0.052, vBodyPos.y) * 0.72);
-          } else if (vBodyPos.y < uHipsY - 0.02) {
-            float onLegStripe = smoothstep(0.026, 0.014, abs(vBodyPos.z - uFootZ))
-              * smoothstep(uFootX + 0.014, uFootX + 0.036, abs(vBodyPos.x));
-            clothedCol = mix(suitCol, uSuitStripe * (0.78 + foldShade * 0.22), onLegStripe);
-          } else {
-            float armRatio = clamp((abs(vBodyPos.x) - uArmX) / max(0.06, uHandX - uArmX), 0.0, 1.0);
-            float sleeveZ = mix(uArmZ, uHandZ, armRatio);
-            float onArmStripe = smoothstep(0.036, 0.017, abs(vBodyPos.z - sleeveZ))
-              * smoothstep(uArmX - 0.005, uArmX + 0.025, abs(vBodyPos.x));
-            float onZipper = step(uArmZ + 0.035, vBodyPos.z)
-              * smoothstep(0.009, 0.004, abs(vBodyPos.x));
-            float onCollar = smoothstep(uNeckY - 0.052, uNeckY - 0.018, vBodyPos.y)
-              * step(abs(vBodyPos.x), 0.11);
-            float bMask = clamp(max(onArmStripe, max(onZipper, onCollar)), 0.0, 1.0);
-            clothedCol = mix(suitCol, uSuitStripe * (0.78 + foldShade * 0.22), bMask);
-          }
-
-          diffuseColor.rgb = mix(clothedCol, origCol, keepNatural);
-          `
-        }
-        `,
-      );
-  };
-}
-
-/**
- * Applies photoreal Yellow Tracksuit materials across all female and male athletes
- * while keeping real faces, eyes, alpha hair cards, and bare hands natural.
- */
-export function applyYellowTracksuitToAthlete(
+export function applyNaturalAthleteMaterials(
   modelRoot: THREE.Object3D,
-  meta: AthleteDesignMeta,
-  landmarks: RigLandmarks,
+  _meta: AthleteDesignMeta,
   track: <T extends { dispose: () => void }>(res: T) => T,
 ): void {
   modelRoot.updateMatrixWorld(true);
@@ -319,83 +163,75 @@ export function applyYellowTracksuitToAthlete(
   modelRoot.traverse((child) => {
     if (!(child as THREE.Mesh).isMesh) return;
     const mesh = child as THREE.Mesh;
-    stampRestBodyCoords(mesh, modelRoot);
 
     const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
-    const clonedMats = mats.map((m) => {
-      let cloned: THREE.Material;
-      const isBasic =
-        m.type === 'MeshBasicMaterial' ||
-        (m instanceof THREE.MeshBasicMaterial && !(m instanceof THREE.MeshStandardMaterial));
+    const upgraded = mats.map((m) => {
+      if (!(m instanceof THREE.MeshStandardMaterial)) {
+        const cloned = m.clone();
+        track(cloned);
+        return cloned;
+      }
 
-      if (isBasic) {
-        const bm = m as THREE.MeshBasicMaterial;
-        cloned = new THREE.MeshStandardMaterial({
-          name: bm.name,
-          map: bm.map,
-          color: 0xffffff,
-          roughness: 0.60,
-          metalness: 0.04,
-          transparent: bm.transparent,
-          opacity: bm.opacity,
-          alphaTest: bm.alphaTest,
-          side: bm.side,
-        });
+      const matName = (m.name || '').toLowerCase();
+      const isHairCard = matName.includes('opacity') || matName.includes('hair') || matName.includes('lash');
+      const isHead = matName.includes('head') || matName.includes('face') || matName.includes('skin');
+
+      const phys = track(
+        new THREE.MeshPhysicalMaterial({
+          name: m.name,
+          color: m.color.clone(),
+          map: m.map,
+          normalMap: m.normalMap,
+          normalScale: m.normalScale ? m.normalScale.clone() : new THREE.Vector2(1, 1),
+          roughnessMap: m.roughnessMap,
+          metalnessMap: m.metalnessMap,
+          aoMap: m.aoMap,
+          aoMapIntensity: m.aoMapIntensity,
+        }),
+      );
+
+      if (phys.map) {
+        phys.map.colorSpace = THREE.SRGBColorSpace;
+        phys.map.anisotropy = 8;
+      }
+      if (phys.normalMap) {
+        phys.normalScale.set(1.12, 1.12);
+      }
+
+      if (isHairCard) {
+        phys.alphaTest = 0.34;
+        phys.transparent = true;
+        phys.depthWrite = true;
+        phys.side = THREE.DoubleSide;
+        phys.roughness = 0.46;
+        phys.metalness = 0.02;
+        phys.sheen = 0.55;
+        phys.sheenRoughness = 0.45;
+        phys.sheenColor = new THREE.Color('#fff1dc');
+        phys.envMapIntensity = 0.55;
+      } else if (isHead) {
+        // Warm natural human skin specular sheen & clear iris glint
+        phys.roughness = 0.52;
+        phys.metalness = 0.0;
+        phys.sheen = 0.22;
+        phys.sheenRoughness = 0.72;
+        phys.sheenColor = new THREE.Color('#ffdfc9');
+        phys.ior = 1.42;
+        phys.envMapIntensity = 0.52;
       } else {
-        cloned = m.clone();
-      }
-      track(cloned);
-
-      if (cloned instanceof THREE.MeshStandardMaterial) {
-        const nodeName = (mesh.name || '').toLowerCase();
-        const matName = (cloned.name || '').toLowerCase();
-
-        if (meta.family === 'rocketbox') {
-          if (nodeName.includes('hair') || matName.includes('opacity')) {
-            cloned.alphaTest = 0.32;
-            cloned.transparent = true;
-            cloned.depthWrite = true;
-            cloned.side = THREE.DoubleSide;
-            cloned.roughness = 0.56;
-            cloned.metalness = 0.02;
-            cloned.envMapIntensity = 0.38;
-          } else if (nodeName.includes('body') || nodeName.includes('skin') || matName.includes('head')) {
-            cloned.roughness = Math.max(0.48, cloned.roughness || 0.52);
-            cloned.metalness = 0.0;
-            cloned.envMapIntensity = 0.48;
-          } else if (nodeName.includes('top') || matName.includes('top')) {
-            buildYellowTracksuitShader(cloned, 'rocket_top', meta, landmarks);
-          } else if (nodeName.includes('trouser') || matName.includes('trouser')) {
-            buildYellowTracksuitShader(cloned, 'rocket_pants', meta, landmarks);
-          } else if (nodeName.includes('shoe') || matName.includes('shoe')) {
-            buildYellowTracksuitShader(cloned, 'rocket_shoes', meta, landmarks);
-          }
-        } else if (meta.family === 'dolores' || meta.family === 'bip01') {
-          if (matName.includes('opacity')) {
-            cloned.alphaTest = 0.32;
-            cloned.transparent = true;
-            cloned.depthWrite = true;
-            cloned.side = THREE.DoubleSide;
-            cloned.roughness = 0.56;
-            cloned.metalness = 0.02;
-            cloned.envMapIntensity = 0.38;
-          } else if (matName.includes('head')) {
-            cloned.roughness = Math.max(0.48, cloned.roughness || 0.52);
-            cloned.metalness = 0.0;
-            cloned.envMapIntensity = 0.48;
-          } else {
-            buildYellowTracksuitShader(cloned, 'bip01_body', meta, landmarks);
-          }
-        } else {
-          buildYellowTracksuitShader(cloned, 'full_tpose_body', meta, landmarks);
-        }
-
-        cloned.needsUpdate = true;
+        // Woven athletic sportswear & skin arms/legs with natural satin fabric sheen
+        phys.roughness = Math.max(0.56, m.roughness || 0.64);
+        phys.metalness = Math.min(0.06, m.metalness || 0.02);
+        phys.sheen = 0.42;
+        phys.sheenRoughness = 0.68;
+        phys.sheenColor = new THREE.Color('#e8eef7');
+        phys.envMapIntensity = 0.56;
       }
 
-      return cloned;
+      phys.needsUpdate = true;
+      return phys;
     });
 
-    mesh.material = Array.isArray(mesh.material) ? clonedMats : clonedMats[0];
+    mesh.material = Array.isArray(mesh.material) ? upgraded : upgraded[0];
   });
 }

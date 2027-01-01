@@ -1,267 +1,752 @@
-/**
- * @license
- * SPDX-License-Identifier: Apache-2.0
- */
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Minimize2 } from 'lucide-react';
+import type {
+  ActiveDrawerId,
+  AnchorSlot,
+  AnchorSlotConfig,
+  BreakBumperType,
+  BroadcastOverlayState,
+  BroadcastSegment,
+  CameraMotionId,
+  CameraShotId,
+  DialogueBeat,
+  ShowThemeId,
+  VisemeKeyframe,
+} from './types/studio';
+import { useLangPreference, useThemePreference } from './components/ThemeSystem';
+import { BroadcastViewport, type BroadcastViewportHandle } from './components/BroadcastViewport';
+import { StudioSideRails } from './components/StudioSideRails';
+import { BREAK_BUMPER_PRESETS, getShowTheme } from './studio/showCatalog';
+import { getAnchorPersona } from './studio/anchorCatalog';
+import { broadcastAudio } from './studio/audioEngine';
+import { buildVisemeTimeline, estimateSpeechDurationSec } from './studio/lipSyncEngine';
 
-import { Component, ErrorInfo, ReactNode, useCallback, useEffect, useState } from 'react';
-import {
-  CameraRequest,
-  SportsViewport,
-  ZoomRequest,
-} from './components/SportsViewport';
-import { SideMenuPanel } from './components/SideMenuPanel';
-import {
-  LanguageToggle,
-  PaletteRibbon,
-  ThemeSwitcher,
-  useLangPreference,
-  useThemePreference,
-} from './components/ThemeSystem';
-import {
-  AthleteId,
-  CameraAngleId,
-  ControlMode,
-  GenderGroup,
-  ViewSelection,
-  WorkoutId,
-  WorkoutStatus,
-} from './types/sports';
-import { clampSpeed } from './sports/workoutRules';
-
-const IDLE_WORKOUT: WorkoutStatus = {
-  active: false,
-  finished: false,
-  time: 0,
-  duration: 1,
-  repCount: 0,
-  phaseKey: 'idle',
-};
-
-interface ErrorBoundaryState {
-  hasError: boolean;
-  message: string;
+function createStoryboardForShow(showId: ShowThemeId, lang: 'ar' | 'en'): BroadcastSegment[] {
+  const show = getShowTheme(showId);
+  const stamp = Date.now();
+  return show.sampleSegments.map((seg, sIdx) => ({
+    id: `${showId}-seg-${sIdx}-${stamp}`,
+    headline: lang === 'ar' ? seg.headlineAr : seg.headlineEn,
+    subhead: lang === 'ar' ? seg.subheadAr : seg.subheadEn,
+    beats: seg.beats.map((b, bIdx) => ({
+      id: `${showId}-seg-${sIdx}-b-${bIdx}-${stamp}`,
+      speaker: b.speaker,
+      text: lang === 'ar' ? b.textAr : b.textEn,
+      cameraShot: b.cameraShot,
+      cameraMotion: b.cameraMotion,
+      pauseAfterMs: b.pauseAfterMs ?? 260,
+      midCutShot: b.midCutShot,
+      breakAfter: b.breakAfter ?? 'none',
+      breakDurationSec: b.breakDurationSec,
+    })),
+  }));
 }
 
-class AppErrorBoundary extends Component<{ children: ReactNode }, ErrorBoundaryState> {
-  state: ErrorBoundaryState = { hasError: false, message: '' };
-
-  static getDerivedStateFromError(error: Error): ErrorBoundaryState {
-    return { hasError: true, message: error.message };
-  }
-
-  componentDidCatch(error: Error, info: ErrorInfo) {
-    console.error('Viewport error:', error, info);
-  }
-
-  render() {
-    if (this.state.hasError) {
-      return (
-        <div className="h-screen w-screen flex items-center justify-center bg-slate-950 text-slate-100 p-6">
-          <div className="max-w-md rounded-2xl border border-rose-500/40 bg-slate-900 p-5 text-center space-y-2">
-            <h1 className="text-base font-bold text-rose-200">3D Studio Error</h1>
-            <p className="text-xs text-slate-300">{this.state.message}</p>
-            <button
-              type="button"
-              onClick={() => window.location.reload()}
-              className="mt-2 px-4 py-1.5 rounded-lg bg-amber-400 text-slate-950 text-xs font-bold"
-            >
-              Reload
-            </button>
-          </div>
-        </div>
-      );
-    }
-    return this.props.children;
-  }
+function defaultSlotConfig(personaId: string): AnchorSlotConfig {
+  const p = getAnchorPersona(personaId);
+  return {
+    personaId: p.id,
+    smileLevel: p.smileBaseline,
+  };
 }
 
 export function App() {
-  const { theme, setTheme, themeDef } = useThemePreference();
+  const { theme, setTheme } = useThemePreference();
   const { lang, toggleLang } = useLangPreference();
   const isAr = lang === 'ar';
 
-  const [sideMenuOpen, setSideMenuOpen] = useState(true);
-  const [gender, setGender] = useState<GenderGroup>('female');
-  const [viewSelection, setViewSelection] = useState<ViewSelection>('all');
-  const [controlMode, setControlMode] = useState<ControlMode>('rotate');
-  const [activeWorkout, setActiveWorkout] = useState<WorkoutId | null>(null);
-  const [workoutPlaying, setWorkoutPlaying] = useState(true);
-  const [workoutVersion, setWorkoutVersion] = useState(0);
-  const [workoutFollowCam, setWorkoutFollowCam] = useState(true);
-  const [workoutSpeed, setWorkoutSpeed] = useState(1.0);
-  const [workoutStatus, setWorkoutStatus] = useState<WorkoutStatus>(IDLE_WORKOUT);
+  const viewportRef = useRef<BroadcastViewportHandle | null>(null);
 
-  const [cameraRequest, setCameraRequest] = useState<CameraRequest | null>(null);
-  const [zoomRequest, setZoomRequest] = useState<ZoomRequest | null>(null);
+  const [showId, setShowId] = useState<ShowThemeId>('tech');
+  const show = useMemo(() => getShowTheme(showId), [showId]);
 
-  const handleStartWorkout = useCallback((id: WorkoutId) => {
-    setActiveWorkout(id);
-    setWorkoutPlaying(true);
-    setWorkoutVersion((v) => v + 1);
+  const [slotA, setSlotA] = useState<AnchorSlotConfig>(() => defaultSlotConfig(show.defaultAnchors[0]));
+  const [slotB, setSlotB] = useState<AnchorSlotConfig>(() => defaultSlotConfig(show.defaultAnchors[1]));
+  const [editingSlot, setEditingSlot] = useState<AnchorSlot>('A');
+
+  const [segments, setSegments] = useState<BroadcastSegment[]>(() => createStoryboardForShow('tech', lang));
+  const [activeSegIdx, setActiveSegIdx] = useState(0);
+  const [activeBeatIdx, setActiveBeatIdx] = useState(0);
+  const [isPlaying, setIsPlaying] = useState(false);
+  const [isVocalizing, setIsVocalizing] = useState(false);
+  const [previewingVoiceId, setPreviewingVoiceId] = useState<string | null>(null);
+
+  const [speechEnabled, setSpeechEnabled] = useState(true);
+  const [speechRate, setSpeechRate] = useState(1.0);
+  const [introChime, setIntroChime] = useState(true);
+  const [speechProgress01, setSpeechProgress01] = useState(0);
+
+  const [cameraShot, setCameraShot] = useState<CameraShotId>('wide');
+  const [cameraMotion, setCameraMotion] = useState<CameraMotionId>('smooth');
+  const [cameraCutTick, setCameraCutTick] = useState(0);
+
+  const [overlay, setOverlay] = useState<BroadcastOverlayState>(() => ({
+    showLowerThird: true,
+    lowerThirdTitle: lang === 'ar' ? show.defaultLowerThirdAr : show.defaultLowerThirdEn,
+    lowerThirdSubtitle: lang === 'ar' ? show.defaultSubheadAr : show.defaultSubheadEn,
+    showTicker: true,
+    tickerText: (lang === 'ar' ? show.tickerAr : show.tickerEn).join('   •   '),
+    showChannelBug: true,
+    liveBadge: true,
+    showSponsor: true,
+    sponsorLabelAr: 'فور بي لنقل الركاب الذكي',
+    sponsorLabelEn: '4B Smart Passenger Transport',
+    sponsorTaglineAr: 'رحلتك أسرع وأكثر أماناً',
+    sponsorTaglineEn: 'Safe, smart & seamless rides',
+    sponsorLogoUrl: '/assets/aistudio/4B_2b153a4a.png',
+    sponsorRotationMode: 'auto',
+  }));
+
+  const [activeDrawer, setActiveDrawer] = useState<ActiveDrawerId>(null);
+  const [zenMode, setZenMode] = useState(false);
+
+  const [activeBreak, setActiveBreak] = useState<{ type: BreakBumperType; progress01: number } | null>(null);
+  const breakRafRef = useRef<number | null>(null);
+  const [rssLoading, setRssLoading] = useState(false);
+
+  const [isRecording, setIsRecording] = useState(false);
+  const [recordingSec, setRecordingSec] = useState(0);
+  const [recordWithMic, setRecordWithMic] = useState(false);
+  const [toastMsg, setToastMsg] = useState<string | null>(null);
+  const autoStopRecordOnEndRef = useRef(false);
+
+  const toastTimerRef = useRef<number | null>(null);
+  const notify = useCallback((msg: string) => {
+    setToastMsg(msg);
+    if (toastTimerRef.current !== null) window.clearTimeout(toastTimerRef.current);
+    toastTimerRef.current = window.setTimeout(() => setToastMsg(null), 4500);
   }, []);
 
-  const handleReplayWorkout = useCallback(() => {
-    if (!activeWorkout) return;
-    setWorkoutPlaying(true);
-    setWorkoutVersion((v) => v + 1);
-  }, [activeWorkout]);
+  const activeSeg = segments[activeSegIdx] ?? null;
+  const activeBeat = activeSeg?.beats[activeBeatIdx] ?? null;
 
-  const handleStopWorkout = useCallback(() => {
-    setActiveWorkout(null);
-    setWorkoutPlaying(false);
-    setWorkoutStatus(IDLE_WORKOUT);
-    setCameraRequest((prev) => ({ id: (prev?.id ?? 0) + 1, angle: 'front' }));
-  }, []);
+  const activeTimeline: VisemeKeyframe[] | null = useMemo(() => {
+    if (!activeBeat) return null;
+    return buildVisemeTimeline(activeBeat.text);
+  }, [activeBeat?.id, activeBeat?.text]);
 
-  const handleSelectCameraAngle = useCallback((angle: CameraAngleId) => {
-    setCameraRequest((prev) => ({ id: (prev?.id ?? 0) + 1, angle }));
-  }, []);
+  // Only animate mouth opening when voice/silent-lip-sync has actually begun speaking
+  const activeSpeaker: AnchorSlot | null =
+    isPlaying && isVocalizing && activeBeat ? activeBeat.speaker : null;
 
-  const handleZoom = useCallback((direction: 'in' | 'out') => {
-    setZoomRequest((prev) => ({ id: (prev?.id ?? 0) + 1, direction }));
-  }, []);
-
-  const handleChangeSpeed = useCallback((speed: number) => {
-    setWorkoutSpeed(clampSpeed(speed));
-  }, []);
-
-  const handleChangeGender = useCallback((nextGender: GenderGroup) => {
-    setGender(nextGender);
-    setViewSelection('all');
-    setActiveWorkout(null);
-    setWorkoutPlaying(false);
-    setWorkoutStatus(IDLE_WORKOUT);
-    setCameraRequest((prev) => ({ id: (prev?.id ?? 0) + 1, angle: 'front' }));
-  }, []);
-
-  const handleSelectAthlete = useCallback((id: AthleteId) => {
-    setViewSelection(id);
-  }, []);
-
-  const handleWorkoutStatus = useCallback((status: WorkoutStatus) => {
-    setWorkoutStatus((prev) => {
-      if (
-        prev.active === status.active &&
-        prev.finished === status.finished &&
-        prev.repCount === status.repCount &&
-        prev.phaseKey === status.phaseKey &&
-        Math.abs(prev.time - status.time) < 0.08
-      ) {
-        return prev;
+  // Compute flat pointer to next beat (for gapless prefetch & stepping)
+  const getNextPointer = useCallback(
+    (segIdx: number, beatIdx: number): { segIdx: number; beatIdx: number } | null => {
+      const seg = segments[segIdx];
+      if (!seg) return null;
+      if (beatIdx + 1 < seg.beats.length) return { segIdx, beatIdx: beatIdx + 1 };
+      for (let s = segIdx + 1; s < segments.length; s++) {
+        if (segments[s].beats.length > 0) return { segIdx: s, beatIdx: 0 };
       }
-      return status;
-    });
+      return null;
+    },
+    [segments],
+  );
+
+  // Stop any active audio cleanly
+  const playbackRafRef = useRef<number | null>(null);
+  const pauseTimerRef = useRef<number | null>(null);
+  const stopAllSpeech = useCallback(() => {
+    broadcastAudio.stopCurrent();
+    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+      try {
+        window.speechSynthesis.cancel();
+      } catch {
+        // ignore
+      }
+    }
+    if (playbackRafRef.current !== null) {
+      cancelAnimationFrame(playbackRafRef.current);
+      playbackRafRef.current = null;
+    }
+    if (pauseTimerRef.current !== null) {
+      window.clearTimeout(pauseTimerRef.current);
+      pauseTimerRef.current = null;
+    }
+    if (breakRafRef.current !== null) {
+      cancelAnimationFrame(breakRafRef.current);
+      breakRafRef.current = null;
+    }
   }, []);
 
-  // Keyboard shortcut: H toggles side menu, Space toggles workout play/pause
+  const runBreakAnimation = useCallback(
+    (type: BreakBumperType, durationSec: number | undefined, onDone: () => void) => {
+      if (breakRafRef.current !== null) {
+        cancelAnimationFrame(breakRafRef.current);
+        breakRafRef.current = null;
+      }
+      if (type === 'none') {
+        setActiveBreak(null);
+        onDone();
+        return;
+      }
+      const preset = BREAK_BUMPER_PRESETS.find((b) => b.id === type);
+      const durMs = Math.max(1200, (durationSec || preset?.defaultDurationSec || 4.0) * 1000);
+      if (speechEnabled) {
+        broadcastAudio.playIntroChime();
+      }
+      const start = performance.now();
+      setActiveBreak({ type, progress01: 0 });
+      const step = () => {
+        const p = Math.min(1, (performance.now() - start) / durMs);
+        setActiveBreak({ type, progress01: p });
+        if (p < 1) {
+          breakRafRef.current = requestAnimationFrame(step);
+        } else {
+          breakRafRef.current = null;
+          setActiveBreak(null);
+          onDone();
+        }
+      };
+      breakRafRef.current = requestAnimationFrame(step);
+    },
+    [speechEnabled],
+  );
+
+  const triggerCamera = useCallback((shot: CameraShotId, motion: CameraMotionId) => {
+    setCameraShot(shot);
+    setCameraMotion(motion);
+    setCameraCutTick((t) => t + 1);
+  }, []);
+
+  // Main Choreographed Storyboard + 100% Free Browser Speech Playback Engine
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      const tag = (e.target as HTMLElement | null)?.tagName;
-      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
-      if (e.key === 'h' || e.key === 'H') {
-        setSideMenuOpen((prev) => !prev);
-      } else if (e.code === 'Space' && activeWorkout) {
-        e.preventDefault();
-        setWorkoutPlaying((prev) => !prev);
+    if (!isPlaying || !activeSeg || !activeBeat) {
+      stopAllSpeech();
+      setIsVocalizing(false);
+      setSpeechProgress01(0);
+      return;
+    }
+
+    let cancelled = false;
+    let midCutFired = false;
+    let advanced = false;
+    setIsVocalizing(false);
+    setSpeechProgress01(0);
+
+    // 1. Sync Segment Headline to On-Air Lower-Third automatically
+    setOverlay((prev) => ({
+      ...prev,
+      lowerThirdTitle: activeSeg.headline || prev.lowerThirdTitle,
+      lowerThirdSubtitle: activeSeg.subhead || prev.lowerThirdSubtitle,
+    }));
+
+    // 2. Execute Beat Camera Shot & Motion (respecting 'keep' for off-camera voiceover replies!)
+    if (activeBeat.cameraShot !== 'keep') {
+      triggerCamera(activeBeat.cameraShot, activeBeat.cameraMotion);
+    } else {
+      setCameraMotion(activeBeat.cameraMotion);
+    }
+
+    const linePersona = getAnchorPersona(
+      activeBeat.speaker === 'A' ? slotA.personaId : slotB.personaId,
+    );
+    const hasArabic = /[\u0600-\u06FF]/.test(activeBeat.text);
+    const effectiveRate = Math.max(0.75, Math.min(1.35, speechRate * linePersona.voiceRate));
+    const estDuration = estimateSpeechDurationSec(activeBeat.text, effectiveRate);
+
+    const advanceAfterPause = () => {
+      if (cancelled || advanced) return;
+      advanced = true;
+      setIsVocalizing(false);
+      setSpeechProgress01(1);
+
+      const proceedNext = () => {
+        if (cancelled) return;
+        const nextPtr = getNextPointer(activeSegIdx, activeBeatIdx);
+        if (nextPtr) {
+          setActiveSegIdx(nextPtr.segIdx);
+          setActiveBeatIdx(nextPtr.beatIdx);
+        } else {
+          setIsPlaying(false);
+          setActiveSegIdx(0);
+          setActiveBeatIdx(0);
+          setSpeechProgress01(0);
+          triggerCamera('wide', 'smooth');
+          if (autoStopRecordOnEndRef.current) {
+            autoStopRecordOnEndRef.current = false;
+            window.setTimeout(() => {
+              viewportRef.current?.stopRecording();
+              notify(isAr ? 'اكتمل البرنامج وتم حفظ الفيديو!' : 'Show finished — video saved!');
+            }, 350);
+          }
+        }
+      };
+
+      const doStep = () => {
+        if (cancelled) return;
+        if (activeBeat.breakAfter && activeBeat.breakAfter !== 'none') {
+          runBreakAnimation(activeBeat.breakAfter, activeBeat.breakDurationSec, proceedNext);
+        } else {
+          proceedNext();
+        }
+      };
+
+      if (activeBeat.pauseAfterMs > 0) {
+        pauseTimerRef.current = window.setTimeout(doStep, activeBeat.pauseAfterMs);
+      } else {
+        doStep();
       }
     };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [activeWorkout]);
+
+    const checkMidCut = (p: number) => {
+      if (!midCutFired && activeBeat.midCutShot && p >= 0.48) {
+        midCutFired = true;
+        triggerCamera(activeBeat.midCutShot, 'cut');
+      }
+    };
+
+    let speechHandle: { stop: () => void } | null = null;
+
+    const startLipSyncLoop = (allowTimerEnd: boolean) => {
+      if (cancelled || advanced) return;
+      setIsVocalizing(true);
+      const startMs = performance.now();
+      let charProgress = -1;
+
+      const step = () => {
+        if (cancelled || advanced) return;
+        const elapsed = (performance.now() - startMs) / 1000;
+        const timed = Math.min(0.96, elapsed / estDuration);
+        const p = charProgress >= 0 ? Math.max(charProgress, timed * 0.85) : timed;
+        setSpeechProgress01(p);
+        checkMidCut(p);
+        if (
+          (allowTimerEnd && elapsed >= estDuration) ||
+          elapsed >= estDuration * 1.65 + 3.0
+        ) {
+          advanceAfterPause();
+          return;
+        }
+        playbackRafRef.current = requestAnimationFrame(step);
+      };
+      playbackRafRef.current = requestAnimationFrame(step);
+
+      return (p: number) => {
+        charProgress = p;
+      };
+    };
+
+    if (!speechEnabled) {
+      startLipSyncLoop(true);
+    } else {
+      let pushCharProgress: ((p: number) => void) | undefined;
+      let startedSpeech = false;
+
+      speechHandle = broadcastAudio.speakBrowser({
+        text: activeBeat.text,
+        lang: hasArabic ? 'ar' : 'en',
+        gender: linePersona.gender,
+        pitch: linePersona.voicePitch,
+        rate: effectiveRate,
+        onStart: () => {
+          if (cancelled || startedSpeech) return;
+          startedSpeech = true;
+          pushCharProgress = startLipSyncLoop(false);
+        },
+        onBoundaryProgress: (p) => {
+          if (cancelled) return;
+          if (!startedSpeech) {
+            startedSpeech = true;
+            pushCharProgress = startLipSyncLoop(false);
+          }
+          pushCharProgress?.(p);
+        },
+        onEnd: () => {
+          if (cancelled) return;
+          advanceAfterPause();
+        },
+        onUnavailable: () => {
+          if (cancelled || startedSpeech) return;
+          startedSpeech = true;
+          startLipSyncLoop(true);
+        },
+      });
+    }
+
+    return () => {
+      cancelled = true;
+      speechHandle?.stop();
+      stopAllSpeech();
+      setIsVocalizing(false);
+    };
+  }, [isPlaying, activeSegIdx, activeBeatIdx, activeBeat?.id, speechEnabled, speechRate]);
+
+  // Switch among the 10 Show Themes / 5 Distinct Studio Sets
+  const handleSelectShow = useCallback(
+    (nextId: ShowThemeId) => {
+      const next = getShowTheme(nextId);
+      stopAllSpeech();
+      setShowId(nextId);
+      setIsPlaying(false);
+      setIsVocalizing(false);
+      setActiveSegIdx(0);
+      setActiveBeatIdx(0);
+      setSpeechProgress01(0);
+      setSlotA(defaultSlotConfig(next.defaultAnchors[0]));
+      setSlotB(defaultSlotConfig(next.defaultAnchors[1]));
+      setSegments(createStoryboardForShow(nextId, lang));
+      setOverlay((prev) => ({
+        ...prev,
+        lowerThirdTitle: lang === 'ar' ? next.defaultLowerThirdAr : next.defaultLowerThirdEn,
+        lowerThirdSubtitle: lang === 'ar' ? next.defaultSubheadAr : next.defaultSubheadEn,
+        tickerText: (lang === 'ar' ? next.tickerAr : next.tickerEn).join('   •   '),
+      }));
+      triggerCamera('wide', 'smooth');
+    },
+    [lang, stopAllSpeech, triggerCamera],
+  );
+
+  const handleUpdateSlot = useCallback((slot: AnchorSlot, patch: Partial<AnchorSlotConfig>) => {
+    if (slot === 'A') setSlotA((prev) => ({ ...prev, ...patch }));
+    else setSlotB((prev) => ({ ...prev, ...patch }));
+  }, []);
+
+  const handlePreviewVoice = useCallback(
+    (personaId: string) => {
+      broadcastAudio.unlockSpeech();
+      const p = getAnchorPersona(personaId);
+      const sampleText = isAr
+        ? `أهلاً بكم، معكم ${p.nameAr} من استوديو قناة نوب الفضائية.`
+        : `Hello, I am ${p.nameEn} reporting live from NOUB Television.`;
+      setPreviewingVoiceId(personaId);
+
+      broadcastAudio.speakBrowser({
+        text: sampleText,
+        lang: isAr ? 'ar' : 'en',
+        gender: p.gender,
+        pitch: p.voicePitch,
+        rate: p.voiceRate,
+        onStart: () => {},
+        onBoundaryProgress: () => {},
+        onEnd: () => setPreviewingVoiceId(null),
+        onUnavailable: () => {
+          setPreviewingVoiceId(null);
+          notify(
+            isAr
+              ? 'متصفحك لا يحتوي على أصوات عربية مثبتة أو تم كتم الصوت'
+              : 'No browser speech voice found — check system speech settings',
+          );
+        },
+      });
+    },
+    [isAr, notify],
+  );
+
+  const handleToggleRecording = useCallback(async () => {
+    broadcastAudio.unlockSpeech();
+    if (isRecording) {
+      autoStopRecordOnEndRef.current = false;
+      viewportRef.current?.stopRecording();
+      notify(isAr ? 'تم حفظ ملف الفيديو بنجاح' : 'Broadcast video saved');
+    } else {
+      const ok = await viewportRef.current?.startRecording(recordWithMic);
+      if (ok) notify(isAr ? 'بدأ تسجيل البث المباشر' : 'Live broadcast recording started');
+    }
+  }, [isRecording, recordWithMic, isAr, notify]);
+
+  const handlePlayAndRecordFullShow = useCallback(async () => {
+    broadcastAudio.unlockSpeech();
+    setActiveSegIdx(0);
+    setActiveBeatIdx(0);
+    setActiveDrawer(null);
+    autoStopRecordOnEndRef.current = true;
+    if (!isRecording) {
+      const ok = await viewportRef.current?.startRecording(recordWithMic);
+      if (!ok) {
+        autoStopRecordOnEndRef.current = false;
+      }
+    }
+    if (introChime && speechEnabled) {
+      broadcastAudio.playIntroChime();
+    }
+    window.setTimeout(() => setIsPlaying(true), introChime && speechEnabled ? 420 : 40);
+  }, [isRecording, recordWithMic, introChime, speechEnabled]);
+
+  const handleTogglePlayPause = useCallback(() => {
+    broadcastAudio.unlockSpeech();
+    setActiveBreak(null);
+    if (!isPlaying && introChime && speechEnabled && activeSegIdx === 0 && activeBeatIdx === 0) {
+      broadcastAudio.playIntroChime();
+    }
+    setIsPlaying((p) => !p);
+  }, [isPlaying, introChime, speechEnabled, activeSegIdx, activeBeatIdx]);
+
+  const handleTriggerManualBreak = useCallback(
+    (type: BreakBumperType) => {
+      broadcastAudio.unlockSpeech();
+      setIsPlaying(false);
+      setIsVocalizing(false);
+      stopAllSpeech();
+      setActiveDrawer(null);
+      runBreakAnimation(type, undefined, () => {
+        // Done previewing live commercial/ident bumper
+      });
+    },
+    [stopAllSpeech, runBreakAnimation],
+  );
+
+  const handleFetchRssNews = useCallback(async () => {
+    setRssLoading(true);
+    try {
+      const resp = await fetch('/api/rss');
+      const data = (await resp.json()) as { ok?: boolean; items?: string[]; source?: string };
+      if (data.ok && Array.isArray(data.items) && data.items.length > 0) {
+        setOverlay((prev) => {
+          const existing = prev.tickerText
+            .split('•')
+            .map((s) => s.trim())
+            .filter(Boolean);
+          const merged = [...existing];
+          for (const h of data.items!) {
+            if (!merged.includes(h)) merged.push(h);
+          }
+          return {
+            ...prev,
+            showTicker: true,
+            tickerText: merged.slice(0, 14).join('   •   '),
+          };
+        });
+        notify(
+          isAr
+            ? `تم إضافة ${data.items.length} عناوين تقنية حية للشريط`
+            : `Added ${data.items.length} live tech headlines to ticker`,
+        );
+      } else {
+        notify(isAr ? 'تعذر جلب أخبار RSS حالياً' : 'Could not fetch live RSS right now');
+      }
+    } catch {
+      notify(isAr ? 'تعذر الاتصال بخدمة الأخبار الحية' : 'Failed to reach RSS news service');
+    } finally {
+      setRssLoading(false);
+    }
+  }, [isAr, notify]);
+
+  const voiceAvailability = broadcastAudio.getAvailableVoiceCount(isAr ? 'ar' : 'en');
+  const ttsModeLabel =
+    voiceAvailability.total > 0
+      ? isAr
+        ? 'صوت المتصفح المجاني نشط (يعمل بدون سحابة أو قيود)'
+        : 'Free Browser Speech Active (no cloud limits)'
+      : isAr
+        ? 'جارٍ تفعيل أصوات المتصفح المجانية (تأكد من تفعيل صوت الجهاز)'
+        : 'Free Browser Speech (unmute device audio)';
 
   return (
-    <AppErrorBoundary>
-      <div
-        className="relative h-screen w-screen overflow-hidden"
-        style={{ backgroundColor: themeDef.stageBgHex }}
-        dir={isAr ? 'rtl' : 'ltr'}
-      >
-        {/* Full-bleed unobstructed 3D athletes studio */}
-        <SportsViewport
-          gender={gender}
-          viewSelection={viewSelection}
-          controlMode={controlMode}
-          activeWorkout={activeWorkout}
-          workoutPlaying={workoutPlaying}
-          workoutVersion={workoutVersion}
-          workoutFollowCam={workoutFollowCam}
-          workoutSpeed={workoutSpeed}
-          stageBgHex={themeDef.stageBgHex}
-          isDarkTheme={themeDef.isDark}
+    <div
+      dir={isAr ? 'rtl' : 'ltr'}
+      className="relative w-screen h-screen overflow-hidden bg-[#060d18] text-slate-100"
+    >
+      {/* FULL-SCREEN 3D TV STUDIO (never shrinks when opening drawers!) */}
+      <BroadcastViewport
+        ref={viewportRef}
+        lang={lang}
+        show={show}
+        slotA={slotA}
+        slotB={slotB}
+        activeSpeaker={activeSpeaker}
+        speechProgress01={speechProgress01}
+        activeTimeline={activeTimeline}
+        cameraShot={cameraShot}
+        cameraMotion={cameraMotion}
+        cameraCutTick={cameraCutTick}
+        overlay={overlay}
+        activeBreak={activeBreak}
+        isRecording={isRecording}
+        recordingSec={recordingSec}
+        onRecordingChange={setIsRecording}
+        onRecordingTick={setRecordingSec}
+        onRecordingError={notify}
+      />
+
+      {/* FLOATING LEFT & RIGHT CIRCULAR ICON RAILS + OVERLAY DRAWERS */}
+      {!zenMode && (
+        <StudioSideRails
           lang={lang}
-          cameraRequest={cameraRequest}
-          zoomRequest={zoomRequest}
-          onSelectAthlete={handleSelectAthlete}
-          onWorkoutStatus={handleWorkoutStatus}
+          theme={theme}
+          onToggleLang={toggleLang}
+          onSelectTheme={setTheme}
+          activeDrawer={activeDrawer}
+          onToggleDrawer={(d) => setActiveDrawer((cur) => (cur === d ? null : d))}
+          onCloseDrawer={() => setActiveDrawer(null)}
+          show={show}
+          onSelectShow={handleSelectShow}
+          slotA={slotA}
+          slotB={slotB}
+          editingSlot={editingSlot}
+          onEditingSlotChange={setEditingSlot}
+          onUpdateSlot={handleUpdateSlot}
+          onPreviewVoice={handlePreviewVoice}
+          previewingVoiceId={previewingVoiceId}
+          segments={segments}
+          activeSegIdx={activeSegIdx}
+          activeBeatIdx={activeBeatIdx}
+          onSelectBeat={(segIdx, beatIdx, autoPlay) => {
+            broadcastAudio.unlockSpeech();
+            setActiveSegIdx(segIdx);
+            setActiveBeatIdx(beatIdx);
+            if (autoPlay) setIsPlaying(true);
+          }}
+          onUpdateSegment={(segId, patch) =>
+            setSegments((prev) => prev.map((s) => (s.id === segId ? { ...s, ...patch } : s)))
+          }
+          onAddSegment={() => {
+            const stamp = Date.now();
+            setSegments((prev) => [
+              ...prev,
+              {
+                id: `seg-${stamp}`,
+                headline: isAr ? 'مانشيت فقرة جديدة' : 'New Segment Headline',
+                subhead: isAr ? show.nameAr : show.nameEn,
+                beats: [
+                  {
+                    id: `beat-${stamp}`,
+                    speaker: 'A',
+                    text: isAr
+                      ? 'وننتقل الآن مشاهدينا الكرام إلى هذه الفقرة الجديدة.'
+                      : 'Now we turn to our next headline story.',
+                    cameraShot: 'twoShotTight',
+                    cameraMotion: 'zoomIn',
+                    pauseAfterMs: 320,
+                  },
+                ],
+              },
+            ]);
+          }}
+          onDeleteSegment={(segId) =>
+            setSegments((prev) => {
+              if (prev.length <= 1) return prev;
+              const next = prev.filter((s) => s.id !== segId);
+              if (activeSegIdx >= next.length) {
+                setActiveSegIdx(Math.max(0, next.length - 1));
+                setActiveBeatIdx(0);
+              }
+              return next;
+            })
+          }
+          onMoveSegment={(segIdx, dir) =>
+            setSegments((prev) => {
+              const target = segIdx + dir;
+              if (target < 0 || target >= prev.length) return prev;
+              const copy = [...prev];
+              const [moved] = copy.splice(segIdx, 1);
+              copy.splice(target, 0, moved);
+              return copy;
+            })
+          }
+          onUpdateBeat={(segId, beatId, patch: Partial<DialogueBeat>) =>
+            setSegments((prev) =>
+              prev.map((s) =>
+                s.id === segId
+                  ? { ...s, beats: s.beats.map((b) => (b.id === beatId ? { ...b, ...patch } : b)) }
+                  : s,
+              ),
+            )
+          }
+          onAddBeat={(segId, speaker) =>
+            setSegments((prev) =>
+              prev.map((s) =>
+                s.id === segId
+                  ? {
+                      ...s,
+                      beats: [
+                        ...s.beats,
+                        {
+                          id: `beat-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+                          speaker,
+                          text: isAr
+                            ? speaker === 'A'
+                              ? 'إضافة مهمة نتابع تفاصيلها معكم مباشرة.'
+                              : 'وما هي أبرز التوقعات خلال المرحلة القادمة؟'
+                            : speaker === 'A'
+                              ? 'An important update we are following closely.'
+                              : 'What should viewers watch for next?',
+                          cameraShot: speaker === 'A' ? 'hostA' : 'hostB',
+                          cameraMotion: 'smooth',
+                          pauseAfterMs: 320,
+                        },
+                      ],
+                    }
+                  : s,
+              ),
+            )
+          }
+          onDeleteBeat={(segId, beatId) =>
+            setSegments((prev) =>
+              prev.map((s) =>
+                s.id === segId && s.beats.length > 1
+                  ? { ...s, beats: s.beats.filter((b) => b.id !== beatId) }
+                  : s,
+              ),
+            )
+          }
+          onLoadSampleStoryboard={() => {
+            setIsPlaying(false);
+            setActiveSegIdx(0);
+            setActiveBeatIdx(0);
+            setSegments(createStoryboardForShow(showId, lang));
+          }}
+          isPlaying={isPlaying}
+          isSynthesizing={false}
+          ttsModeLabel={ttsModeLabel}
+          speechEnabled={speechEnabled}
+          speechRate={speechRate}
+          introChime={introChime}
+          onPlayPause={handleTogglePlayPause}
+          onPlayAndRecordFullShow={handlePlayAndRecordFullShow}
+          onStop={() => {
+            autoStopRecordOnEndRef.current = false;
+            setIsPlaying(false);
+            setIsVocalizing(false);
+            setActiveSegIdx(0);
+            setActiveBeatIdx(0);
+            setSpeechProgress01(0);
+            triggerCamera('wide', 'smooth');
+          }}
+          onToggleSpeech={() => setSpeechEnabled((v) => !v)}
+          onSpeechRateChange={setSpeechRate}
+          onToggleIntroChime={() => setIntroChime((v) => !v)}
+          cameraShot={cameraShot}
+          cameraMotion={cameraMotion}
+          onSelectShot={(shot, motion) => triggerCamera(shot, motion ?? cameraMotion)}
+          onSelectMotion={setCameraMotion}
+          onResetCamera={() => viewportRef.current?.resetCamera()}
+          overlay={overlay}
+          onUpdateOverlay={(patch) => setOverlay((prev) => ({ ...prev, ...patch }))}
+          isRecording={isRecording}
+          recordingSec={recordingSec}
+          recordWithMic={recordWithMic}
+          onToggleRecordMic={() => setRecordWithMic((v) => !v)}
+          onToggleRecording={handleToggleRecording}
+          onTriggerBreak={handleTriggerManualBreak}
+          onFetchRssNews={handleFetchRssNews}
+          rssLoading={rssLoading}
+          onEnterZen={() => {
+            setActiveDrawer(null);
+            setZenMode(true);
+          }}
         />
+      )}
 
-        {/* Floating top bar + Collapsible side menu anchored directly below NOUB LAB */}
-        <header className="fixed top-0 inset-x-0 z-30 pointer-events-none">
-          <PaletteRibbon />
-          <div className="flex items-start justify-between px-3.5 pt-2.5">
-            {/* Corner block: NOUB LAB brand mark + seamless dropdown side menu */}
-            <div className="flex flex-col gap-1.5 pointer-events-auto">
-              <div
-                className="rounded-xl border px-3.5 py-2 shadow-lg flex items-center gap-2.5"
-                style={{
-                  backgroundColor: 'color-mix(in srgb, var(--topbar-bg) 76%, transparent)',
-                  borderColor: 'var(--topbar-border)',
-                  color: 'var(--topbar-text)',
-                }}
-              >
-                <span
-                  className="w-2.5 h-6 rounded-sm shrink-0"
-                  style={{ backgroundColor: '#FACC15' }}
-                  aria-hidden="true"
-                />
-                <div className="leading-tight">
-                  <h1 className="text-sm font-extrabold tracking-tight whitespace-nowrap">
-                    NOUB LAB
-                  </h1>
-                  <p className="text-[10px] opacity-80 whitespace-nowrap">
-                    {isAr
-                      ? 'استوديو التمارين · ١٠ سيدات و١٠ رجال'
-                      : '3D Athletics Studio · 10 Women & 10 Men'}
-                  </p>
-                </div>
-              </div>
+      {/* Zen Mode exit chip */}
+      {zenMode && (
+        <button
+          type="button"
+          onClick={() => setZenMode(false)}
+          className="fixed top-3.5 right-3.5 z-30 flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#07101d]/88 backdrop-blur-md border border-slate-600 text-xs font-bold text-white hover:bg-slate-800 shadow-lg"
+        >
+          <Minimize2 className="w-3.5 h-3.5" />
+          <span>{isAr ? 'إظهار الأدوات' : 'Show Rails'}</span>
+        </button>
+      )}
 
-              {/* Transparent collapsible side menu panel directly underneath NOUB LAB */}
-              <SideMenuPanel
-                open={sideMenuOpen}
-                onToggleOpen={() => setSideMenuOpen((v) => !v)}
-                lang={lang}
-                gender={gender}
-                onChangeGender={handleChangeGender}
-                viewSelection={viewSelection}
-                onSelectView={setViewSelection}
-                controlMode={controlMode}
-                onChangeControlMode={setControlMode}
-                activeWorkout={activeWorkout}
-                workoutPlaying={workoutPlaying}
-                workoutFollowCam={workoutFollowCam}
-                workoutSpeed={workoutSpeed}
-                workoutStatus={workoutStatus}
-                onStartWorkout={handleStartWorkout}
-                onToggleWorkoutPlay={() => setWorkoutPlaying((prev) => !prev)}
-                onReplayWorkout={handleReplayWorkout}
-                onStopWorkout={handleStopWorkout}
-                onToggleFollowCam={() => setWorkoutFollowCam((prev) => !prev)}
-                onChangeSpeed={handleChangeSpeed}
-                onSelectCameraAngle={handleSelectCameraAngle}
-                onZoom={handleZoom}
-              />
-            </div>
-
-            {/* Opposite corner: Theme switcher & language toggle */}
-            <div className="pointer-events-auto flex items-center gap-2">
-              <LanguageToggle lang={lang} onToggle={toggleLang} />
-              <ThemeSwitcher theme={theme} lang={lang} onSelectTheme={setTheme} />
-            </div>
-          </div>
-        </header>
-      </div>
-    </AppErrorBoundary>
+      {/* Minimal Toast */}
+      {toastMsg && (
+        <div className="pointer-events-none fixed bottom-12 left-1/2 -translate-x-1/2 z-50 px-4 py-2 rounded-full bg-[#071120]/95 border border-amber-400/75 text-xs font-bold text-slate-100 shadow-2xl">
+          {toastMsg}
+        </div>
+      )}
+    </div>
   );
 }
 

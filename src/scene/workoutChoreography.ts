@@ -4,14 +4,21 @@ import {
   BONE_INDEX,
   BoneName,
 } from './humanSkeletonRig';
-import { WorkoutId } from '../types/sports';
+import { DogDrillId, KataId, WorkoutId } from '../types/sports';
+import { getKataById, isKataId } from '../sports/kataCatalog';
+import { isDogDrillId } from '../sports/dogTrainingCatalog';
+import { buildAllKataClips, KataClipMeta } from './karateArenaAndKatas';
+import { buildAllDogTrainerClips, DogTrainerClipMeta } from './dogTrainerChoreography';
 
 export interface WorkoutLiveState {
   active: boolean;
   finished: boolean;
   time: number;
   duration: number;
-  repCount: number; // 0..3
+  repCount: number; // 0..3 for gym, 0..totalSteps for katas
+  totalSteps: number;
+  stepLabelAr: string;
+  stepLabelEn: string;
   phaseAr: string;
   phaseKey: 'idle' | 'walk_in' | 'pickup' | 'rep' | 'putdown' | 'walk_back' | 'done';
   // Live physiological EMG / pump intensities (0..1) fed to muscleMat shader
@@ -714,23 +721,39 @@ export function buildWorkoutChoreography(
   rightDumbbell.visible = false;
   propsGroup.add(leftDumbbell, rightDumbbell);
 
-  // AnimationMixer & Real Keyframe AnimationClips
+  // AnimationMixer & Real Keyframe AnimationClips (3 gym + 10 Shotokan katas + 6 dog training drills)
   const mixer = new THREE.AnimationMixer(rig.rootBone);
+  const kataClipMetas: Record<KataId, KataClipMeta> = buildAllKataClips(rig.restHipsPos);
+  const dogClipMetas: Record<DogDrillId, DogTrainerClipMeta> = buildAllDogTrainerClips(rig.restHipsPos);
+
   const clips: Record<WorkoutId, THREE.AnimationClip> = {
     dumbbell_curl: makeCurlClip('dumbbell_curl', rig.restHipsPos),
     barbell_curl: makeCurlClip('barbell_curl', rig.restHipsPos),
     pushup: makePushupClip(rig.restHipsPos),
+    kata_1: kataClipMetas.kata_1.clip,
+    kata_2: kataClipMetas.kata_2.clip,
+    kata_3: kataClipMetas.kata_3.clip,
+    kata_4: kataClipMetas.kata_4.clip,
+    kata_5: kataClipMetas.kata_5.clip,
+    kata_6: kataClipMetas.kata_6.clip,
+    kata_7: kataClipMetas.kata_7.clip,
+    kata_8: kataClipMetas.kata_8.clip,
+    kata_9: kataClipMetas.kata_9.clip,
+    kata_10: kataClipMetas.kata_10.clip,
+    dog_heel: dogClipMetas.dog_heel.clip,
+    dog_sit_stay: dogClipMetas.dog_sit_stay.clip,
+    dog_down_crawl: dogClipMetas.dog_down_crawl.clip,
+    dog_agility_jump: dogClipMetas.dog_agility_jump.clip,
+    dog_play_speak: dogClipMetas.dog_play_speak.clip,
+    dog_recall: dogClipMetas.dog_recall.clip,
   };
 
-  const actions: Record<WorkoutId, THREE.AnimationAction> = {
-    dumbbell_curl: mixer.clipAction(clips.dumbbell_curl),
-    barbell_curl: mixer.clipAction(clips.barbell_curl),
-    pushup: mixer.clipAction(clips.pushup),
-  };
-
-  for (const id of Object.keys(actions) as WorkoutId[]) {
-    actions[id].loop = THREE.LoopOnce;
-    actions[id].clampWhenFinished = true;
+  const actions = {} as Record<WorkoutId, THREE.AnimationAction>;
+  for (const id of Object.keys(clips) as WorkoutId[]) {
+    const act = mixer.clipAction(clips[id]);
+    act.loop = THREE.LoopOnce;
+    act.clampWhenFinished = true;
+    actions[id] = act;
   }
 
   let currentWorkout: WorkoutId | null = null;
@@ -775,6 +798,9 @@ export function buildWorkoutChoreography(
         time: 0,
         duration: 1,
         repCount: 0,
+        totalSteps: 3,
+        stepLabelAr: '',
+        stepLabelEn: '',
         phaseAr: 'وضع الاستعداد التشريحي',
         phaseKey: 'idle',
         bicepsPump: 0,
@@ -803,9 +829,18 @@ export function buildWorkoutChoreography(
     const dur = clips[workoutId].duration;
     const finished = t >= dur - 0.01;
 
+    const isKata = isKataId(workoutId);
+    const isDogDrill = isDogDrillId(workoutId);
+    const kMeta = isKata ? kataClipMetas[workoutId] : undefined;
+    const dMeta = isDogDrill ? dogClipMetas[workoutId] : undefined;
+    const activeMoveWin =
+      kMeta?.moveWindows.find((m) => t >= m.start && t <= m.end) ?? undefined;
+    const isAirborne = Boolean(activeMoveWin?.airborne);
+
     // Ground Contact Solver: prevent feet (or hands+toes in pushups) from floating or sinking!
+    // Skips vertical clamping briefly during airborne karate leaps (Heian Godan / Kanku Dai / Empi).
     const parentObj = rig.rootBone.parent;
-    if (parentObj) {
+    if (parentObj && !isAirborne) {
       parentObj.updateMatrixWorld(true);
       invModel.copy(parentObj.matrixWorld).invert();
 
@@ -833,8 +868,8 @@ export function buildWorkoutChoreography(
       parentObj.updateMatrixWorld(true);
     }
 
-    // Show runway & exercise equipment & attach weights cleanly during lift!
-    runwayGroup.visible = true;
+    // Show gym runway & weight props ONLY for gym workouts (hide during katas and K9 drills!)
+    runwayGroup.visible = !isKata && !isDogDrill;
     const isCurl = workoutId === 'dumbbell_curl' || workoutId === 'barbell_curl';
     barbellGroup.visible = workoutId === 'barbell_curl';
     barbellCradleGroup.visible = workoutId === 'barbell_curl';
@@ -879,15 +914,79 @@ export function buildWorkoutChoreography(
       }
     }
 
-    // Compute exact phase, 1..3 rep counter, and live muscular contraction pumps
+    // Compute exact phase, step counter, technique labels, and live muscular contraction pumps
     let phaseKey: WorkoutLiveState['phaseKey'] = 'idle';
     let phaseAr = 'وضع الاستعداد';
     let repCount = 0;
+    let totalSteps = 3;
+    let stepLabelAr = '';
+    let stepLabelEn = '';
     let bicepsPump = 0;
     let chestTricepsPump = 0;
     let legCorePump = 0;
 
-    if (finished) {
+    if (dMeta) {
+      totalSteps = dMeta.steps.length;
+      if (finished) {
+        phaseKey = 'done';
+        repCount = dMeta.steps.length;
+        stepLabelAr = 'تم إتمام التمرين مع الكلب بنجاح ✓';
+        stepLabelEn = 'K9 training drill complete ✓';
+        phaseAr = stepLabelAr;
+      } else {
+        const curStep = dMeta.steps.find((s) => t >= s.start && t < s.end) ?? dMeta.steps[dMeta.steps.length - 1];
+        phaseKey = curStep.index === 1 ? 'walk_in' : curStep.index === dMeta.steps.length ? 'walk_back' : 'rep';
+        repCount = curStep.index;
+        stepLabelAr = curStep.labelAr;
+        stepLabelEn = curStep.labelEn;
+        phaseAr = stepLabelAr;
+        legCorePump = 0.45;
+      }
+    } else if (kMeta) {
+      const kCat = getKataById(kMeta.id);
+      totalSteps = kMeta.totalSteps;
+      if (finished) {
+        phaseKey = 'done';
+        repCount = kMeta.totalSteps;
+        stepLabelAr = kCat ? `تم إتمام ${kCat.nameAr} بنجاح` : 'تمت الكاتا';
+        stepLabelEn = kCat ? `${kCat.nameEn} complete` : 'Kata complete';
+        phaseAr = stepLabelAr;
+      } else if (t < kMeta.walkInEnd) {
+        phaseKey = 'walk_in';
+        stepLabelAr = 'الدخول إلى ساحة التدريب الحمراء';
+        stepLabelEn = 'Entering red training square';
+        phaseAr = stepLabelAr;
+        legCorePump = 0.55;
+      } else if (t < kMeta.bowInEnd) {
+        phaseKey = 'pickup';
+        stepLabelAr = 'تحية البداية (ري) ووضع الاستعداد';
+        stepLabelEn = 'Opening bow (Rei) & Yoi stance';
+        phaseAr = stepLabelAr;
+      } else if (t < kMeta.repEnd) {
+        phaseKey = 'rep';
+        const mw = activeMoveWin ?? kMeta.moveWindows[kMeta.moveWindows.length - 1];
+        repCount = mw?.index ?? 1;
+        stepLabelAr = mw?.labelAr ?? '';
+        stepLabelEn = mw?.labelEn ?? '';
+        phaseAr = stepLabelAr;
+        bicepsPump = 0.7;
+        chestTricepsPump = 0.75;
+        legCorePump = 0.85;
+      } else if (t < kMeta.bowOutEnd) {
+        phaseKey = 'putdown';
+        repCount = kMeta.totalSteps;
+        stepLabelAr = 'العودة لوضع يوي وتحية الختام';
+        stepLabelEn = 'Returning to Yoi & closing bow';
+        phaseAr = stepLabelAr;
+      } else {
+        phaseKey = 'walk_back';
+        repCount = kMeta.totalSteps;
+        stepLabelAr = 'الخروج والعودة لمكان الوقوف';
+        stepLabelEn = 'Returning to starting mark';
+        phaseAr = stepLabelAr;
+        legCorePump = 0.55;
+      }
+    } else if (finished) {
       phaseKey = 'done';
       phaseAr = 'تم إتمام 3 عدات والعودة بثبات ✓';
       repCount = 3;
@@ -954,6 +1053,9 @@ export function buildWorkoutChoreography(
       time: t,
       duration: dur,
       repCount,
+      totalSteps,
+      stepLabelAr,
+      stepLabelEn,
       phaseAr,
       phaseKey,
       bicepsPump,

@@ -1,0 +1,1232 @@
+import React, { useEffect, useRef, useState } from 'react';
+import {
+  Camera,
+  ChevronDown,
+  ChevronUp,
+  Clapperboard,
+  EyeOff,
+  Film,
+  ImagePlus,
+  Layers,
+  Mic,
+  MicOff,
+  Pause,
+  Play,
+  Plus,
+  Radio,
+  RotateCcw,
+  Sparkles,
+  Square,
+  Trash2,
+  Users,
+  Video,
+  Volume2,
+  VolumeX,
+  X,
+} from 'lucide-react';
+import type {
+  ActiveDrawerId,
+  AnchorSlot,
+  AnchorSlotConfig,
+  BreakBumperType,
+  BroadcastOverlayState,
+  BroadcastSegment,
+  CameraMotionId,
+  CameraShotId,
+  DialogueBeat,
+  ShowTheme,
+  ShowThemeId,
+} from '../types/studio';
+import {
+  LanguageToggle,
+  ThemeSwitcher,
+  type LangId,
+  type ThemeId,
+} from './ThemeSystem';
+import {
+  BREAK_BUMPER_PRESETS,
+  CAMERA_MOTIONS,
+  CAMERA_SHOTS,
+  SHOW_THEMES,
+  STUDIO_LAYOUT_META,
+} from '../studio/showCatalog';
+import { ANCHOR_PERSONAS, getAnchorPersona } from '../studio/anchorCatalog';
+import { loadCutoutDataUrl } from '../studio/imageCutout';
+
+export interface StudioSideRailsProps {
+  lang: LangId;
+  theme: ThemeId;
+  onToggleLang: () => void;
+  onSelectTheme: (t: ThemeId) => void;
+  activeDrawer: ActiveDrawerId;
+  onToggleDrawer: (d: Exclude<ActiveDrawerId, null>) => void;
+  onCloseDrawer: () => void;
+  show: ShowTheme;
+  onSelectShow: (id: ShowThemeId) => void;
+  slotA: AnchorSlotConfig;
+  slotB: AnchorSlotConfig;
+  editingSlot: AnchorSlot;
+  onEditingSlotChange: (slot: AnchorSlot) => void;
+  onUpdateSlot: (slot: AnchorSlot, patch: Partial<AnchorSlotConfig>) => void;
+  onPreviewVoice: (personaId: string) => void;
+  previewingVoiceId: string | null;
+  segments: BroadcastSegment[];
+  activeSegIdx: number;
+  activeBeatIdx: number;
+  onSelectBeat: (segIdx: number, beatIdx: number, autoPlay: boolean) => void;
+  onUpdateSegment: (segId: string, patch: Partial<Pick<BroadcastSegment, 'headline' | 'subhead'>>) => void;
+  onAddSegment: () => void;
+  onDeleteSegment: (segId: string) => void;
+  onMoveSegment: (segIdx: number, dir: -1 | 1) => void;
+  onUpdateBeat: (segId: string, beatId: string, patch: Partial<DialogueBeat>) => void;
+  onAddBeat: (segId: string, speaker: AnchorSlot) => void;
+  onDeleteBeat: (segId: string, beatId: string) => void;
+  onLoadSampleStoryboard: () => void;
+  isPlaying: boolean;
+  isSynthesizing: boolean;
+  ttsModeLabel: string | null;
+  speechEnabled: boolean;
+  speechRate: number;
+  introChime: boolean;
+  onPlayPause: () => void;
+  onPlayAndRecordFullShow: () => void;
+  onStop: () => void;
+  onToggleSpeech: () => void;
+  onSpeechRateChange: (r: number) => void;
+  onToggleIntroChime: () => void;
+  cameraShot: CameraShotId;
+  cameraMotion: CameraMotionId;
+  onSelectShot: (shot: CameraShotId, motion?: CameraMotionId) => void;
+  onSelectMotion: (motion: CameraMotionId) => void;
+  onResetCamera: () => void;
+  overlay: BroadcastOverlayState;
+  onUpdateOverlay: (patch: Partial<BroadcastOverlayState>) => void;
+  isRecording: boolean;
+  recordingSec: number;
+  recordWithMic: boolean;
+  onToggleRecordMic: () => void;
+  onToggleRecording: () => void;
+  onTriggerBreak: (type: BreakBumperType) => void;
+  onFetchRssNews: () => void;
+  rssLoading: boolean;
+  onEnterZen: () => void;
+}
+
+function formatTimer(sec: number): string {
+  const m = Math.floor(sec / 60);
+  const s = sec % 60;
+  return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+}
+
+interface RailButtonProps {
+  icon: React.ReactNode;
+  label: string;
+  active?: boolean;
+  accentHex: string;
+  danger?: boolean;
+  emerald?: boolean;
+  side: 'left' | 'right';
+  onClick: () => void;
+}
+
+const RailButton: React.FC<RailButtonProps> = ({
+  icon,
+  label,
+  active = false,
+  accentHex,
+  danger = false,
+  emerald = false,
+  side,
+  onClick,
+}) => (
+  <button
+    type="button"
+    onClick={onClick}
+    title={label}
+    aria-label={label}
+    className={`group relative w-11 h-11 rounded-full flex items-center justify-center border backdrop-blur-md transition-all duration-150 shadow-lg hover:scale-105 active:scale-95 ${
+      danger
+        ? 'bg-red-600/95 border-red-300 text-white animate-pulse'
+        : emerald
+          ? 'bg-emerald-500/95 border-emerald-200 text-slate-950'
+          : active
+            ? 'text-slate-950 border-white/60'
+            : 'bg-[#071120]/78 border-slate-600/70 text-slate-100 hover:bg-[#0d1d34]/92'
+    }`}
+    style={active && !danger && !emerald ? { backgroundColor: accentHex } : undefined}
+  >
+    {icon}
+    <span
+      className={`pointer-events-none absolute top-1/2 -translate-y-1/2 px-2.5 py-1 rounded-md bg-[#060f1c]/95 border border-slate-700 text-[11px] font-bold text-slate-100 whitespace-nowrap opacity-0 group-hover:opacity-100 transition-opacity shadow-xl ${
+        side === 'right' ? 'right-13' : 'left-13'
+      }`}
+    >
+      {label}
+    </span>
+  </button>
+);
+
+export const StudioSideRails: React.FC<StudioSideRailsProps> = (props) => {
+  const {
+    lang,
+    theme,
+    onToggleLang,
+    onSelectTheme,
+    activeDrawer,
+    onToggleDrawer,
+    onCloseDrawer,
+    show,
+    onSelectShow,
+    slotA,
+    slotB,
+    editingSlot,
+    onEditingSlotChange,
+    onUpdateSlot,
+    onPreviewVoice,
+    previewingVoiceId,
+    segments,
+    activeSegIdx,
+    activeBeatIdx,
+    onSelectBeat,
+    onUpdateSegment,
+    onAddSegment,
+    onDeleteSegment,
+    onMoveSegment,
+    onUpdateBeat,
+    onAddBeat,
+    onDeleteBeat,
+    onLoadSampleStoryboard,
+    isPlaying,
+    isSynthesizing,
+    ttsModeLabel,
+    speechEnabled,
+    speechRate,
+    introChime,
+    onPlayPause,
+    onPlayAndRecordFullShow,
+    onStop,
+    onToggleSpeech,
+    onSpeechRateChange,
+    onToggleIntroChime,
+    cameraShot,
+    cameraMotion,
+    onSelectShot,
+    onSelectMotion,
+    onResetCamera,
+    overlay,
+    onUpdateOverlay,
+    isRecording,
+    recordingSec,
+    recordWithMic,
+    onToggleRecordMic,
+    onToggleRecording,
+    onTriggerBreak,
+    onFetchRssNews,
+    rssLoading,
+    onEnterZen,
+  } = props;
+
+  const isAr = lang === 'ar';
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const [expandedSegId, setExpandedSegId] = useState<string | null>(null);
+  const [sponsorCutoutPreview, setSponsorCutoutPreview] = useState<string | null>(null);
+
+  useEffect(() => {
+    let alive = true;
+    loadCutoutDataUrl(overlay.sponsorLogoUrl, 'chroma-logo').then((url) => {
+      if (alive) setSponsorCutoutPreview(url);
+    });
+    return () => {
+      alive = false;
+    };
+  }, [overlay.sponsorLogoUrl]);
+
+  const activeSeg = segments[activeSegIdx];
+  const openSegId = expandedSegId ?? activeSeg?.id ?? segments[0]?.id ?? null;
+
+  const currentSlot = editingSlot === 'A' ? slotA : slotB;
+  const hostAPersona = getAnchorPersona(slotA.personaId);
+  const hostBPersona = getAnchorPersona(slotB.personaId);
+
+  const drawerSide: 'left' | 'right' =
+    activeDrawer === 'director' || activeDrawer === 'sponsor' ? 'left' : 'right';
+
+  const handleLogoFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === 'string') {
+        onUpdateOverlay({ sponsorLogoUrl: reader.result, showSponsor: true });
+      }
+    };
+    reader.readAsDataURL(file);
+    e.target.value = '';
+  };
+
+  return (
+    <>
+      {/* RIGHT FLOATING CIRCULAR ICON RAIL */}
+      <aside
+        aria-label={isAr ? 'أدوات الاستوديو' : 'Studio Tools'}
+        className="fixed right-3 top-1/2 -translate-y-1/2 z-30 flex flex-col items-center gap-2.5"
+      >
+        <RailButton
+          side="right"
+          accentHex={show.accentHex}
+          active={activeDrawer === 'script'}
+          label={isAr ? 'مانشيتات والحوار' : 'Storyboard & Script'}
+          icon={<Film className="w-5 h-5" />}
+          onClick={() => onToggleDrawer('script')}
+        />
+        <RailButton
+          side="right"
+          accentHex={show.accentHex}
+          active={activeDrawer === 'studio'}
+          label={isAr ? 'الاستوديوهات والبرامج (5 مواقع / 10 برامج)' : 'Studios & Shows'}
+          icon={<Layers className="w-5 h-5" />}
+          onClick={() => onToggleDrawer('studio')}
+        />
+        <RailButton
+          side="right"
+          accentHex={show.accentHex}
+          active={activeDrawer === 'anchors'}
+          label={isAr ? 'المذيعون (12 شخصية)' : 'Anchors (12 Real Models)'}
+          icon={<Users className="w-5 h-5" />}
+          onClick={() => onToggleDrawer('anchors')}
+        />
+        <div className="w-6 h-px bg-slate-600/50 my-0.5" />
+        <RailButton
+          side="right"
+          accentHex={show.accentHex}
+          label={isAr ? 'ملء الشاشة' : 'Zen Studio View'}
+          icon={<EyeOff className="w-4 h-4" />}
+          onClick={onEnterZen}
+        />
+      </aside>
+
+      {/* LEFT FLOATING CIRCULAR ICON RAIL */}
+      <aside
+        aria-label={isAr ? 'الإخراج والتسجيل' : 'Directing & Recording'}
+        className="fixed left-3 top-1/2 -translate-y-1/2 z-30 flex flex-col items-center gap-2.5"
+      >
+        <RailButton
+          side="left"
+          accentHex={show.accentHex}
+          active={activeDrawer === 'director'}
+          label={isAr ? 'الكاميرا والإخراج' : 'Camera & Directing'}
+          icon={<Camera className="w-5 h-5" />}
+          onClick={() => onToggleDrawer('director')}
+        />
+        <RailButton
+          side="left"
+          accentHex={show.accentHex}
+          active={activeDrawer === 'sponsor'}
+          label={isAr ? 'الشاشة والسبونسر 4B' : 'Overlays & 4B Sponsor'}
+          icon={<Sparkles className="w-5 h-5" />}
+          onClick={() => onToggleDrawer('sponsor')}
+        />
+        <div className="w-6 h-px bg-slate-600/50 my-0.5" />
+        <RailButton
+          side="left"
+          accentHex={show.accentHex}
+          emerald={isPlaying}
+          label={isPlaying ? (isAr ? 'إيقاف مؤقت' : 'Pause') : isAr ? 'تشغيل الحلقة' : 'Play Show'}
+          icon={isPlaying ? <Pause className="w-5 h-5" /> : <Play className="w-5 h-5 ms-0.5" />}
+          onClick={onPlayPause}
+        />
+        <RailButton
+          side="left"
+          accentHex={show.accentHex}
+          danger={isRecording}
+          label={
+            isRecording
+              ? `${isAr ? 'إيقاف التسجيل' : 'Stop Rec'} (${formatTimer(recordingSec)})`
+              : isAr
+                ? 'تسجيل فيديو بالصوت'
+                : 'Record Video + Audio'
+          }
+          icon={isRecording ? <Square className="w-4 h-4 fill-current" /> : <Video className="w-5 h-5" />}
+          onClick={onToggleRecording}
+        />
+        <div className="w-6 h-px bg-slate-600/50 my-0.5" />
+        <LanguageToggle
+          lang={lang}
+          onToggle={onToggleLang}
+          className="w-10 h-10 rounded-full bg-[#071120]/80 border-slate-600/70 text-slate-100"
+        />
+        <ThemeSwitcher
+          theme={theme}
+          lang={lang}
+          onSelectTheme={onSelectTheme}
+          className="w-10 h-10 rounded-full"
+        />
+      </aside>
+
+      {/* FLOATING RECORDING INDICATOR CHIP (top-center when active) */}
+      {isRecording && (
+        <div className="fixed top-3.5 left-1/2 -translate-x-1/2 z-40 flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-red-600/95 text-white text-xs font-extrabold shadow-xl">
+          <span className="w-2.5 h-2.5 rounded-full bg-white animate-pulse" />
+          <span>{isAr ? 'جارٍ التسجيل' : 'REC'}</span>
+          <span className="tabular-nums">{formatTimer(recordingSec)}</span>
+        </div>
+      )}
+
+      {/* COLLAPSIBLE FROSTED OVERLAY SIDE DRAWER (Never shrinks 3D canvas!) */}
+      {activeDrawer && (
+        <section
+          dir={isAr ? 'rtl' : 'ltr'}
+          className={`fixed top-3 bottom-3 z-40 w-[min(410px,calc(100vw-84px))] rounded-2xl bg-[#071120]/92 backdrop-blur-xl border border-slate-700/80 shadow-2xl flex flex-col overflow-hidden ${
+            drawerSide === 'right' ? 'right-16' : 'left-16'
+          }`}
+        >
+          {/* Drawer Header */}
+          <div className="shrink-0 flex items-center justify-between gap-2 px-4 py-3 border-b border-slate-700/80 bg-[#0a172b]/85">
+            <div className="flex items-center gap-2 min-w-0">
+              <span
+                className="w-2.5 h-6 rounded-full shrink-0"
+                style={{ backgroundColor: show.accentHex }}
+              />
+              <h2 className="text-sm font-extrabold text-white truncate">
+                {activeDrawer === 'script' && (isAr ? 'مانشيتات والحوار' : 'Storyboard & Script')}
+                {activeDrawer === 'studio' && (isAr ? 'الاستوديوهات والبرامج' : 'Studios & Shows')}
+                {activeDrawer === 'anchors' && (isAr ? 'المذيعون والأصوات' : 'Anchors & Voices')}
+                {activeDrawer === 'director' && (isAr ? 'الكاميرا والإخراج' : 'Camera & Directing')}
+                {activeDrawer === 'sponsor' && (isAr ? 'الشاشة والسبونسر 4B' : 'Overlays & 4B Sponsor')}
+              </h2>
+            </div>
+            <button
+              type="button"
+              onClick={onCloseDrawer}
+              aria-label={isAr ? 'إغلاق' : 'Close'}
+              className="w-8 h-8 rounded-full bg-slate-800/80 hover:bg-slate-700 text-slate-200 flex items-center justify-center shrink-0"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+
+          {/* Drawer Scroll Body */}
+          <div className="flex-1 min-h-0 overflow-y-auto p-3.5 space-y-3">
+            {/* ================= TAB: STORYBOARD SEGMENTS & BEATS ================= */}
+            {activeDrawer === 'script' && (
+              <>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={onPlayAndRecordFullShow}
+                    className="flex-1 flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-red-600 hover:bg-red-500 text-white text-xs font-extrabold shadow"
+                  >
+                    <Clapperboard className="w-4 h-4" />
+                    <span>{isAr ? 'تشغيل وتسجيل البرنامج' : 'Play & Record Show'}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={onPlayPause}
+                    className="px-3 py-2 rounded-xl text-xs font-extrabold text-slate-950 flex items-center gap-1"
+                    style={{ backgroundColor: show.accentHex }}
+                  >
+                    {isPlaying ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
+                    <span>{isPlaying ? (isAr ? 'إيقاف' : 'Pause') : isAr ? 'تشغيل' : 'Play'}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={onStop}
+                    title={isAr ? 'إيقاف وإعادة للبداية' : 'Stop & Reset'}
+                    className="p-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200"
+                  >
+                    <Square className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+
+                {/* Browser Voice Status Line */}
+                <div className="flex items-center justify-between text-[11px] text-slate-300 bg-slate-900/70 border border-slate-800 rounded-lg px-2.5 py-1.5">
+                  <span className="truncate">
+                    {ttsModeLabel || (isAr ? 'صوت المتصفح المجاني جاهز للبث' : 'Free browser speech ready')}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={onLoadSampleStoryboard}
+                    className="text-amber-300 hover:text-amber-200 font-bold shrink-0"
+                  >
+                    {isAr ? 'استعادة نموذج' : 'Reset Demo'}
+                  </button>
+                </div>
+
+                {/* Segment Cards */}
+                <div className="space-y-2.5">
+                  {segments.map((seg, segIdx) => {
+                    const isOpen = openSegId === seg.id;
+                    const isSegLive = isPlaying && segIdx === activeSegIdx;
+                    return (
+                      <div
+                        key={seg.id}
+                        className={`rounded-xl border transition-colors ${
+                          isSegLive
+                            ? 'border-amber-400/90 bg-slate-900/95'
+                            : 'border-slate-700/80 bg-slate-900/65'
+                        }`}
+                      >
+                        {/* Segment Header */}
+                        <div className="flex items-center gap-1.5 px-2.5 py-2 border-b border-slate-800/80">
+                          <button
+                            type="button"
+                            onClick={() => setExpandedSegId(isOpen ? '__none__' : seg.id)}
+                            className="flex-1 text-start min-w-0 flex items-center gap-2"
+                          >
+                            <span
+                              className="w-6 h-6 rounded-lg text-[11px] font-black flex items-center justify-center shrink-0 text-slate-950"
+                              style={{ backgroundColor: isSegLive ? '#22C55E' : show.accentHex }}
+                            >
+                              {segIdx + 1}
+                            </span>
+                            <span className="text-xs font-extrabold text-white truncate">
+                              {seg.headline || (isAr ? 'مانشيت جديد' : 'New Headline')}
+                            </span>
+                          </button>
+                          <button
+                            type="button"
+                            disabled={segIdx === 0}
+                            onClick={() => onMoveSegment(segIdx, -1)}
+                            className="p-1 text-slate-400 hover:text-white disabled:opacity-30"
+                          >
+                            <ChevronUp className="w-3.5 h-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            disabled={segIdx === segments.length - 1}
+                            onClick={() => onMoveSegment(segIdx, 1)}
+                            className="p-1 text-slate-400 hover:text-white disabled:opacity-30"
+                          >
+                            <ChevronDown className="w-3.5 h-3.5" />
+                          </button>
+                          {segments.length > 1 && (
+                            <button
+                              type="button"
+                              onClick={() => onDeleteSegment(seg.id)}
+                              className="p-1 text-slate-400 hover:text-red-400"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          )}
+                        </div>
+
+                        {isOpen && (
+                          <div className="p-2.5 space-y-2.5">
+                            <div className="grid grid-cols-1 gap-1.5">
+                              <input
+                                type="text"
+                                value={seg.headline}
+                                onChange={(e) => onUpdateSegment(seg.id, { headline: e.target.value })}
+                                placeholder={isAr ? 'عنوان المانشيت (يظهر في الشريط السفلي)' : 'Headline (auto lower-third)'}
+                                className="w-full px-2.5 py-1.5 rounded-lg bg-[#050d18] border border-slate-700 text-xs font-bold text-white"
+                              />
+                              <input
+                                type="text"
+                                value={seg.subhead}
+                                onChange={(e) => onUpdateSegment(seg.id, { subhead: e.target.value })}
+                                placeholder={isAr ? 'عنوان فرعي للفقرة' : 'Segment subhead'}
+                                className="w-full px-2.5 py-1 rounded-lg bg-[#050d18] border border-slate-800 text-[11px] text-slate-300"
+                              />
+                            </div>
+
+                            {/* Nested Dialogue Beats */}
+                            <div className="space-y-2">
+                              {seg.beats.map((beat, beatIdx) => {
+                                const beatLive = isPlaying && segIdx === activeSegIdx && beatIdx === activeBeatIdx;
+                                const isA = beat.speaker === 'A';
+                                return (
+                                  <div
+                                    key={beat.id}
+                                    className={`rounded-lg p-2 border space-y-2 ${
+                                      beatLive
+                                        ? 'border-emerald-400 bg-emerald-950/30'
+                                        : 'border-slate-700/70 bg-[#050c17]/90'
+                                    }`}
+                                  >
+                                    <div className="flex items-center justify-between gap-1.5">
+                                      <div className="flex items-center gap-1">
+                                        <button
+                                          type="button"
+                                          onClick={() => onUpdateBeat(seg.id, beat.id, { speaker: 'A' })}
+                                          className={`px-2 py-0.5 rounded text-[10px] font-bold ${
+                                            isA ? 'bg-amber-400 text-slate-950' : 'bg-slate-800 text-slate-400'
+                                          }`}
+                                        >
+                                          {isAr ? `أ: ${hostAPersona.nameAr.split(' ')[0]}` : `A: ${hostAPersona.nameEn.split(' ')[0]}`}
+                                        </button>
+                                        <button
+                                          type="button"
+                                          onClick={() => onUpdateBeat(seg.id, beat.id, { speaker: 'B' })}
+                                          className={`px-2 py-0.5 rounded text-[10px] font-bold ${
+                                            !isA ? 'bg-sky-400 text-slate-950' : 'bg-slate-800 text-slate-400'
+                                          }`}
+                                        >
+                                          {isAr ? `ب: ${hostBPersona.nameAr.split(' ')[0]}` : `B: ${hostBPersona.nameEn.split(' ')[0]}`}
+                                        </button>
+                                      </div>
+
+                                      <div className="flex items-center gap-1">
+                                        <button
+                                          type="button"
+                                          onClick={() => onSelectBeat(segIdx, beatIdx, true)}
+                                          title={isAr ? 'تشغيل من هذه الجملة' : 'Play from beat'}
+                                          className="p-1 rounded bg-slate-800 hover:bg-emerald-600 text-slate-200"
+                                        >
+                                          <Play className="w-3 h-3" />
+                                        </button>
+                                        {seg.beats.length > 1 && (
+                                          <button
+                                            type="button"
+                                            onClick={() => onDeleteBeat(seg.id, beat.id)}
+                                            className="p-1 rounded text-slate-500 hover:text-red-400"
+                                          >
+                                            <Trash2 className="w-3 h-3" />
+                                          </button>
+                                        )}
+                                      </div>
+                                    </div>
+
+                                    <textarea
+                                      rows={2}
+                                      value={beat.text}
+                                      onChange={(e) => onUpdateBeat(seg.id, beat.id, { text: e.target.value })}
+                                      className="w-full px-2 py-1.5 rounded-md bg-slate-950 border border-slate-700/80 text-xs text-slate-100 resize-none leading-relaxed"
+                                    />
+
+                                    {/* Per-Beat Camera Directing Controls */}
+                                    <div className="grid grid-cols-2 gap-1.5">
+                                      <label className="text-[10px] text-slate-400 space-y-0.5">
+                                        <span>{isAr ? 'زاوية الكاميرا' : 'Camera Shot'}</span>
+                                        <select
+                                          value={beat.cameraShot}
+                                          onChange={(e) =>
+                                            onUpdateBeat(seg.id, beat.id, {
+                                              cameraShot: e.target.value as CameraShotId | 'keep',
+                                            })
+                                          }
+                                          className="w-full px-1.5 py-1 rounded bg-slate-900 border border-slate-700 text-[11px] text-slate-100"
+                                        >
+                                          <option value="keep">
+                                            {isAr ? 'ثبات (تعليق صوتي من خارج الكادر)' : 'Keep (Off-Camera Reply)'}
+                                          </option>
+                                          {CAMERA_SHOTS.map((shot) => (
+                                            <option key={shot.id} value={shot.id}>
+                                              {isAr ? shot.labelAr : shot.labelEn}
+                                            </option>
+                                          ))}
+                                        </select>
+                                      </label>
+
+                                      <label className="text-[10px] text-slate-400 space-y-0.5">
+                                        <span>{isAr ? 'حركة الكاميرا' : 'Motion'}</span>
+                                        <select
+                                          value={beat.cameraMotion}
+                                          onChange={(e) =>
+                                            onUpdateBeat(seg.id, beat.id, {
+                                              cameraMotion: e.target.value as CameraMotionId,
+                                            })
+                                          }
+                                          className="w-full px-1.5 py-1 rounded bg-slate-900 border border-slate-700 text-[11px] text-slate-100"
+                                        >
+                                          {CAMERA_MOTIONS.map((m) => (
+                                            <option key={m.id} value={m.id}>
+                                              {isAr ? m.labelAr : m.labelEn}
+                                            </option>
+                                          ))}
+                                        </select>
+                                      </label>
+
+                                      <label className="text-[10px] text-slate-400 space-y-0.5">
+                                        <span>{isAr ? 'قطع منتصف الجملة' : 'Mid-Sentence Cut'}</span>
+                                        <select
+                                          value={beat.midCutShot || ''}
+                                          onChange={(e) =>
+                                            onUpdateBeat(seg.id, beat.id, {
+                                              midCutShot: e.target.value
+                                                ? (e.target.value as CameraShotId)
+                                                : undefined,
+                                            })
+                                          }
+                                          className="w-full px-1.5 py-1 rounded bg-slate-900 border border-slate-700 text-[11px] text-slate-100"
+                                        >
+                                          <option value="">{isAr ? 'بدون' : 'None'}</option>
+                                          {CAMERA_SHOTS.map((shot) => (
+                                            <option key={shot.id} value={shot.id}>
+                                              {isAr ? shot.labelAr : shot.labelEn}
+                                            </option>
+                                          ))}
+                                        </select>
+                                      </label>
+
+                                      <label className="text-[10px] text-slate-400 space-y-0.5">
+                                        <span>{isAr ? 'وقفة بعد الجملة' : 'Pause After'}</span>
+                                        <select
+                                          value={beat.pauseAfterMs}
+                                          onChange={(e) =>
+                                            onUpdateBeat(seg.id, beat.id, {
+                                              pauseAfterMs: Number(e.target.value),
+                                            })
+                                          }
+                                          className="w-full px-1.5 py-1 rounded bg-slate-900 border border-slate-700 text-[11px] text-slate-100"
+                                        >
+                                          <option value={0}>{isAr ? '0 ث (فوري)' : '0s (Instant)'}</option>
+                                          <option value={260}>{isAr ? '0.26 ث' : '0.26s'}</option>
+                                          <option value={500}>{isAr ? '0.5 ث' : '0.5s'}</option>
+                                          <option value={900}>{isAr ? '0.9 ث' : '0.9s'}</option>
+                                          <option value={1400}>{isAr ? '1.4 ث' : '1.4s'}</option>
+                                        </select>
+                                      </label>
+
+                                      <label className="col-span-2 text-[10px] text-amber-300 space-y-0.5">
+                                        <span>{isAr ? 'فاصل / إعلان بعد الجملة' : 'Break / Ad After Beat'}</span>
+                                        <select
+                                          value={beat.breakAfter ?? 'none'}
+                                          onChange={(e) => {
+                                            const val = e.target.value as BreakBumperType;
+                                            const preset = BREAK_BUMPER_PRESETS.find((b) => b.id === val);
+                                            onUpdateBeat(seg.id, beat.id, {
+                                              breakAfter: val,
+                                              breakDurationSec: preset?.defaultDurationSec ?? 0,
+                                            });
+                                          }}
+                                          className="w-full px-1.5 py-1 rounded bg-slate-900 border border-amber-500/40 text-[11px] text-slate-100"
+                                        >
+                                          {BREAK_BUMPER_PRESETS.map((bp) => (
+                                            <option key={bp.id} value={bp.id}>
+                                              {isAr ? bp.labelAr : bp.labelEn}
+                                            </option>
+                                          ))}
+                                        </select>
+                                      </label>
+                                    </div>
+                                  </div>
+                                );
+                              })}
+                            </div>
+
+                            <div className="flex gap-1.5">
+                              <button
+                                type="button"
+                                onClick={() => onAddBeat(seg.id, 'A')}
+                                className="flex-1 flex items-center justify-center gap-1 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-[11px] font-bold text-amber-300"
+                              >
+                                <Plus className="w-3.5 h-3.5" />
+                                <span>{isAr ? 'جملة (أ)' : 'Beat (A)'}</span>
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => onAddBeat(seg.id, 'B')}
+                                className="flex-1 flex items-center justify-center gap-1 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-[11px] font-bold text-sky-300"
+                              >
+                                <Plus className="w-3.5 h-3.5" />
+                                <span>{isAr ? 'رد (ب)' : 'Beat (B)'}</span>
+                              </button>
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+
+                <button
+                  type="button"
+                  onClick={onAddSegment}
+                  className="w-full py-2.5 rounded-xl border border-dashed border-slate-600 hover:border-amber-400 text-xs font-extrabold text-slate-200 hover:text-amber-300 flex items-center justify-center gap-1.5"
+                >
+                  <Plus className="w-4 h-4" />
+                  <span>{isAr ? 'إضافة فقرة / مانشيت جديد' : 'Add New Segment / Headline'}</span>
+                </button>
+              </>
+            )}
+
+            {/* ================= TAB: 5 STUDIO SETS / 10 SHOWS ================= */}
+            {activeDrawer === 'studio' && (
+              <div className="grid grid-cols-1 gap-2">
+                {SHOW_THEMES.map((item) => {
+                  const active = item.id === show.id;
+                  const layoutMeta = STUDIO_LAYOUT_META[item.layoutId];
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => onSelectShow(item.id)}
+                      className={`w-full text-start p-3 rounded-xl border transition-all flex items-center gap-3 ${
+                        active
+                          ? 'bg-slate-800/95 border-white/70 shadow-lg'
+                          : 'bg-slate-900/65 border-slate-800 hover:border-slate-600'
+                      }`}
+                    >
+                      <span
+                        className="w-10 h-10 rounded-xl shrink-0 border border-white/20"
+                        style={{
+                          background: `linear-gradient(135deg, ${item.bgMidHex}, ${item.accentHex})`,
+                        }}
+                      />
+                      <div className="min-w-0 flex-1">
+                        <div className="text-xs font-extrabold text-white truncate">
+                          {isAr ? item.nameAr : item.nameEn}
+                        </div>
+                        <div className="text-[10px] font-semibold mt-0.5 truncate" style={{ color: item.accentHex }}>
+                          {isAr ? layoutMeta.labelAr : layoutMeta.labelEn}
+                        </div>
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+
+            {/* ================= TAB: 12 REAL-SUITED ANCHORS ================= */}
+            {activeDrawer === 'anchors' && (
+              <div className="space-y-3">
+                {/* Slot A / Slot B Toggle */}
+                <div className="grid grid-cols-2 gap-1.5 bg-slate-900/80 p-1 rounded-xl border border-slate-800">
+                  <button
+                    type="button"
+                    onClick={() => onEditingSlotChange('A')}
+                    className={`py-2 rounded-lg text-xs font-extrabold transition-colors ${
+                      editingSlot === 'A' ? 'bg-amber-400 text-slate-950' : 'text-slate-300 hover:bg-slate-800'
+                    }`}
+                  >
+                    {isAr ? `المذيع (أ): ${hostAPersona.nameAr.split(' ')[0]}` : `Host A: ${hostAPersona.nameEn.split(' ')[0]}`}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onEditingSlotChange('B')}
+                    className={`py-2 rounded-lg text-xs font-extrabold transition-colors ${
+                      editingSlot === 'B' ? 'bg-sky-400 text-slate-950' : 'text-slate-300 hover:bg-slate-800'
+                    }`}
+                  >
+                    {isAr ? `المذيعة (ب): ${hostBPersona.nameAr.split(' ')[0]}` : `Host B: ${hostBPersona.nameEn.split(' ')[0]}`}
+                  </button>
+                </div>
+
+                {/* Smile Intensity Slider */}
+                <div className="p-2.5 rounded-xl bg-slate-900/70 border border-slate-800 space-y-1.5">
+                  <div className="flex items-center justify-between text-[11px]">
+                    <span className="font-bold text-slate-200">{isAr ? 'درجة الابتسامة الدائمة' : 'Broadcast Smile'}</span>
+                    <span className="tabular-nums font-bold" style={{ color: show.accentHex }}>
+                      {Math.round(currentSlot.smileLevel * 100)}%
+                    </span>
+                  </div>
+                  <input
+                    type="range"
+                    min={0.28}
+                    max={0.85}
+                    step={0.02}
+                    value={currentSlot.smileLevel}
+                    onChange={(e) => onUpdateSlot(editingSlot, { smileLevel: Number(e.target.value) })}
+                    className="neuro-slider"
+                  />
+                </div>
+
+                {/* 12 Distinct Real Rocketbox Business/Formal Anchors */}
+                <div className="grid grid-cols-2 gap-2">
+                  {ANCHOR_PERSONAS.map((p) => {
+                    const selected = currentSlot.personaId === p.id;
+                    const isPreviewing = previewingVoiceId === p.id;
+                    return (
+                      <div
+                        key={p.id}
+                        className={`rounded-xl border p-2.5 flex flex-col justify-between gap-2 transition-all ${
+                          selected
+                            ? 'bg-slate-800/95 border-amber-400 shadow-lg'
+                            : 'bg-slate-900/65 border-slate-800 hover:border-slate-600'
+                        }`}
+                      >
+                        <button
+                          type="button"
+                          onClick={() =>
+                            onUpdateSlot(editingSlot, {
+                              personaId: p.id,
+                              smileLevel: p.smileBaseline,
+                            })
+                          }
+                          className="text-start space-y-1"
+                        >
+                          <div className="flex items-center gap-2">
+                            <span
+                              className="w-7 h-7 rounded-full border border-white/25 shrink-0 flex items-center justify-center text-[10px] font-black text-white"
+                              style={{ backgroundColor: p.previewHex }}
+                            >
+                              {p.index}
+                            </span>
+                            <div className="min-w-0">
+                              <div className="text-[11px] font-extrabold text-white truncate">
+                                {isAr ? p.nameAr : p.nameEn}
+                              </div>
+                              <div className="text-[9px] text-slate-400 truncate">
+                                {isAr ? p.outfitLabelAr : p.outfitLabelEn}
+                              </div>
+                            </div>
+                          </div>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => onPreviewVoice(p.id)}
+                          disabled={isPreviewing}
+                          className="w-full py-1 rounded-md bg-slate-950/90 hover:bg-slate-700 text-[10px] font-bold text-slate-200 flex items-center justify-center gap-1 disabled:opacity-60"
+                        >
+                          <Volume2 className="w-3 h-3" />
+                          <span>
+                            {isPreviewing
+                              ? isAr
+                                ? 'جارٍ التشغيل...'
+                                : 'Speaking...'
+                              : isAr
+                                ? `معاينة الصوت (${p.ttsVoice})`
+                                : `Preview (${p.ttsVoice})`}
+                          </span>
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
+            {/* ================= TAB: CAMERA & DIRECTING ================= */}
+            {activeDrawer === 'director' && (
+              <div className="space-y-4">
+                <div>
+                  <div className="text-[11px] font-extrabold text-slate-300 mb-2">
+                    {isAr ? 'زوايا الكاميرا (8 لقطات)' : 'Camera Angles (8 Shots)'}
+                  </div>
+                  <div className="grid grid-cols-2 gap-1.5">
+                    {CAMERA_SHOTS.map((shot) => {
+                      const active = cameraShot === shot.id;
+                      return (
+                        <button
+                          key={shot.id}
+                          type="button"
+                          onClick={() => onSelectShot(shot.id)}
+                          className={`px-2.5 py-2 rounded-lg text-[11px] font-bold border transition-colors ${
+                            active
+                              ? 'text-slate-950 border-white/50'
+                              : 'bg-slate-900/70 border-slate-800 text-slate-200 hover:bg-slate-800'
+                          }`}
+                          style={active ? { backgroundColor: show.accentHex } : undefined}
+                        >
+                          {isAr ? shot.labelAr : shot.labelEn}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div>
+                  <div className="text-[11px] font-extrabold text-slate-300 mb-2">
+                    {isAr ? 'أسلوب حركة الكاميرا' : 'Camera Movement'}
+                  </div>
+                  <div className="grid grid-cols-2 gap-1.5">
+                    {CAMERA_MOTIONS.map((m) => {
+                      const active = cameraMotion === m.id;
+                      return (
+                        <button
+                          key={m.id}
+                          type="button"
+                          onClick={() => onSelectMotion(m.id)}
+                          className={`px-2.5 py-2 rounded-lg text-[11px] font-bold border transition-colors ${
+                            active
+                              ? 'bg-sky-400 text-slate-950 border-sky-200'
+                              : 'bg-slate-900/70 border-slate-800 text-slate-200 hover:bg-slate-800'
+                          }`}
+                        >
+                          {isAr ? m.labelAr : m.labelEn}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div className="p-3 rounded-xl bg-slate-900/75 border border-slate-800 space-y-2.5">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-bold text-slate-200">
+                      {isAr ? 'صوت المذيعين' : 'Anchor Voice Audio'}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={onToggleSpeech}
+                      className={`px-2.5 py-1 rounded-lg text-[11px] font-bold flex items-center gap-1 ${
+                        speechEnabled ? 'bg-emerald-500 text-slate-950' : 'bg-slate-800 text-slate-400'
+                      }`}
+                    >
+                      {speechEnabled ? <Volume2 className="w-3.5 h-3.5" /> : <VolumeX className="w-3.5 h-3.5" />}
+                      <span>{speechEnabled ? (isAr ? 'مفعل' : 'On') : isAr ? 'صامت' : 'Muted'}</span>
+                    </button>
+                  </div>
+
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-bold text-slate-200">
+                      {isAr ? 'نغمة افتتاح البرنامج' : 'Show Intro Chime'}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={onToggleIntroChime}
+                      className={`px-2.5 py-1 rounded-lg text-[11px] font-bold ${
+                        introChime ? 'bg-amber-400 text-slate-950' : 'bg-slate-800 text-slate-400'
+                      }`}
+                    >
+                      {introChime ? (isAr ? 'مفعل' : 'On') : isAr ? 'معطل' : 'Off'}
+                    </button>
+                  </div>
+
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-bold text-slate-200">
+                      {isAr ? 'إدخال المايك عند التسجيل' : 'Mix Mic on Record'}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={onToggleRecordMic}
+                      className={`px-2.5 py-1 rounded-lg text-[11px] font-bold flex items-center gap-1 ${
+                        recordWithMic ? 'bg-red-500 text-white' : 'bg-slate-800 text-slate-400'
+                      }`}
+                    >
+                      {recordWithMic ? <Mic className="w-3.5 h-3.5" /> : <MicOff className="w-3.5 h-3.5" />}
+                      <span>{recordWithMic ? (isAr ? 'مفعل' : 'On') : isAr ? 'معطل' : 'Off'}</span>
+                    </button>
+                  </div>
+
+                  <div className="space-y-1">
+                    <div className="flex justify-between text-[11px] text-slate-300">
+                      <span>{isAr ? 'سرعة الإلقاء' : 'Voice Rate'}</span>
+                      <span className="tabular-nums font-bold">{speechRate.toFixed(2)}×</span>
+                    </div>
+                    <input
+                      type="range"
+                      min={0.8}
+                      max={1.3}
+                      step={0.05}
+                      value={speechRate}
+                      onChange={(e) => onSpeechRateChange(Number(e.target.value))}
+                      className="neuro-slider"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <div className="text-[11px] font-extrabold text-amber-300 mb-2">
+                    {isAr ? 'تشغيل فاصل أو إعلان مباشر' : 'Live Commercials & Ident'}
+                  </div>
+                  <div className="grid grid-cols-3 gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => onTriggerBreak('channel_ident')}
+                      className="px-2 py-2 rounded-lg text-[10px] font-extrabold bg-cyan-950/90 hover:bg-cyan-900 border border-cyan-500/50 text-cyan-200"
+                    >
+                      {isAr ? 'فاصل القناة' : 'NOUB Ident'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onTriggerBreak('ad_4b')}
+                      className="px-2 py-2 rounded-lg text-[10px] font-extrabold bg-blue-950/90 hover:bg-blue-900 border border-sky-400/60 text-sky-200"
+                    >
+                      {isAr ? 'إعلان 4B' : '4B Ad'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onTriggerBreak('ad_lambada')}
+                      className="px-2 py-2 rounded-lg text-[10px] font-extrabold bg-purple-950/90 hover:bg-purple-900 border border-amber-400/60 text-amber-200"
+                    >
+                      {isAr ? 'إعلان لمبادا' : 'Lambada Ad'}
+                    </button>
+                  </div>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={onResetCamera}
+                  className="w-full py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-bold text-slate-100 flex items-center justify-center gap-1.5"
+                >
+                  <RotateCcw className="w-3.5 h-3.5" />
+                  <span>{isAr ? 'إعادة ضبط زاوية الكاميرا' : 'Reset Camera Framing'}</span>
+                </button>
+              </div>
+            )}
+
+            {/* ================= TAB: OVERLAYS & 4B SPONSOR ================= */}
+            {activeDrawer === 'sponsor' && (
+              <div className="space-y-3.5">
+                {/* 4B Sponsor Brand Card */}
+                <div className="p-3 rounded-xl bg-[#0b192c] border border-amber-400/50 space-y-2.5">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-extrabold text-amber-300">
+                      {isAr ? 'الراعي الرسمي: فور بي 4B' : 'Official Sponsor: 4B'}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => onUpdateOverlay({ showSponsor: !overlay.showSponsor })}
+                      className={`px-2.5 py-1 rounded-lg text-[11px] font-bold ${
+                        overlay.showSponsor ? 'bg-amber-400 text-slate-950' : 'bg-slate-800 text-slate-400'
+                      }`}
+                    >
+                      {overlay.showSponsor ? (isAr ? 'ظاهر' : 'Shown') : isAr ? 'مخفي' : 'Hidden'}
+                    </button>
+                  </div>
+
+                  {/* Custom 4B Logo Upload (styled cleanly on deep slate halo, no white box) */}
+                  <div className="flex items-center gap-2.5">
+                    {overlay.sponsorLogoUrl ? (
+                      <div className="w-12 h-12 rounded-lg bg-gradient-to-br from-sky-900/80 to-slate-900/90 border border-sky-400/50 flex items-center justify-center overflow-hidden shrink-0 p-1">
+                        <img
+                          src={sponsorCutoutPreview || overlay.sponsorLogoUrl}
+                          alt="4B"
+                          className="w-full h-full object-contain"
+                        />
+                      </div>
+                    ) : (
+                      <div className="w-12 h-12 rounded-lg bg-[#071322] border border-amber-400/70 flex items-center justify-center font-black text-white text-lg shrink-0">
+                        4B
+                      </div>
+                    )}
+                    <div className="flex-1 flex flex-col gap-1">
+                      <input
+                        ref={fileInputRef}
+                        type="file"
+                        accept="image/png,image/jpeg,image/svg+xml,image/webp"
+                        className="hidden"
+                        onChange={handleLogoFileChange}
+                      />
+                      <button
+                        type="button"
+                        onClick={() => fileInputRef.current?.click()}
+                        className="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-[11px] font-bold text-slate-100 flex items-center justify-center gap-1.5"
+                      >
+                        <ImagePlus className="w-3.5 h-3.5" />
+                        <span>{isAr ? 'رفع شعار فور بي (PNG / SVG)' : 'Upload 4B Logo'}</span>
+                      </button>
+                      {overlay.sponsorLogoUrl && (
+                        <button
+                          type="button"
+                          onClick={() => onUpdateOverlay({ sponsorLogoUrl: null })}
+                          className="text-[10px] text-red-300 hover:text-red-200 font-bold"
+                        >
+                          {isAr ? 'العودة للشعار الافتراضي' : 'Reset Default Emblem'}
+                        </button>
+                      )}
+                    </div>
+                  </div>
+
+                  <input
+                    type="text"
+                    value={isAr ? overlay.sponsorLabelAr : overlay.sponsorLabelEn}
+                    onChange={(e) =>
+                      onUpdateOverlay(
+                        isAr
+                          ? { sponsorLabelAr: e.target.value }
+                          : { sponsorLabelEn: e.target.value },
+                      )
+                    }
+                    className="w-full px-2.5 py-1.5 rounded-lg bg-[#050c17] border border-slate-700 text-xs font-bold text-white"
+                  />
+                  <input
+                    type="text"
+                    value={isAr ? overlay.sponsorTaglineAr : overlay.sponsorTaglineEn}
+                    onChange={(e) =>
+                      onUpdateOverlay(
+                        isAr
+                          ? { sponsorTaglineAr: e.target.value }
+                          : { sponsorTaglineEn: e.target.value },
+                      )
+                    }
+                    className="w-full px-2.5 py-1.5 rounded-lg bg-[#050c17] border border-slate-800 text-[11px] text-slate-300"
+                  />
+
+                  <div className="space-y-1">
+                    <span className="text-[10px] font-bold text-slate-400 block">
+                      {isAr ? 'عرض الراعي داخل شريط المانشيت السفلي' : 'Bottom Headline Sponsor Mode'}
+                    </span>
+                    <div className="grid grid-cols-3 gap-1">
+                      {([
+                        ['auto', isAr ? 'تبديل تلقائي (4B ↔ لمبادا)' : 'Auto (4B ↔ Lambada)'],
+                        ['4b', isAr ? '4B فقط' : '4B Only'],
+                        ['lambada', isAr ? 'لمبادا فقط' : 'Lambada Only'],
+                      ] as const).map(([mode, label]) => (
+                        <button
+                          key={mode}
+                          type="button"
+                          onClick={() => onUpdateOverlay({ sponsorRotationMode: mode })}
+                          className={`py-1.5 px-1 rounded-md text-[10px] font-bold ${
+                            overlay.sponsorRotationMode === mode
+                              ? 'bg-amber-400 text-slate-950'
+                              : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
+                          }`}
+                        >
+                          {label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+
+                {/* Broadcast Overlay Toggles */}
+                <div className="grid grid-cols-2 gap-1.5">
+                  {([
+                    ['showLowerThird', isAr ? 'الشريط الإخباري' : 'Lower-Third'],
+                    ['showTicker', isAr ? 'الشريط المتحرك' : 'News Ticker'],
+                    ['showChannelBug', isAr ? 'شعار NOUB TV' : 'Channel Bug'],
+                    ['liveBadge', isAr ? 'شارة مباشر' : 'LIVE Badge'],
+                  ] as const).map(([key, label]) => (
+                    <button
+                      key={key}
+                      type="button"
+                      onClick={() => onUpdateOverlay({ [key]: !overlay[key] })}
+                      className={`py-2 px-2 rounded-lg text-[11px] font-bold border ${
+                        overlay[key]
+                          ? 'bg-emerald-500/20 border-emerald-400/70 text-emerald-200'
+                          : 'bg-slate-900 border-slate-800 text-slate-400'
+                      }`}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+
+                <div className="space-y-1.5">
+                  <label className="text-[10px] font-bold text-slate-400 block">
+                    {isAr ? 'العنوان الرئيسي على الشاشة' : 'Lower-Third Headline'}
+                  </label>
+                  <input
+                    type="text"
+                    value={overlay.lowerThirdTitle}
+                    onChange={(e) => onUpdateOverlay({ lowerThirdTitle: e.target.value })}
+                    className="w-full px-2.5 py-1.5 rounded-lg bg-[#050c17] border border-slate-700 text-xs text-white"
+                  />
+                  <div className="flex items-center justify-between pt-1">
+                    <label className="text-[10px] font-bold text-slate-400">
+                      {isAr ? 'شريط الأخبار المتحرك' : 'Ticker Text'}
+                    </label>
+                    <button
+                      type="button"
+                      onClick={onFetchRssNews}
+                      disabled={rssLoading}
+                      className="px-2 py-1 rounded-md bg-cyan-600/90 hover:bg-cyan-500 text-[10px] font-extrabold text-white flex items-center gap-1 disabled:opacity-50"
+                    >
+                      <Radio className="w-3 h-3" />
+                      <span>
+                        {rssLoading
+                          ? isAr
+                            ? 'جارٍ الجلب...'
+                            : 'Fetching...'
+                          : isAr
+                            ? 'جلب أخبار تقنية حية (RSS)'
+                            : 'Fetch Live Tech RSS'}
+                      </span>
+                    </button>
+                  </div>
+                  <textarea
+                    rows={3}
+                    value={overlay.tickerText}
+                    onChange={(e) => onUpdateOverlay({ tickerText: e.target.value })}
+                    className="w-full px-2.5 py-1.5 rounded-lg bg-[#050c17] border border-slate-700 text-xs text-slate-200 resize-none"
+                  />
+                </div>
+              </div>
+            )}
+          </div>
+        </section>
+      )}
+    </>
+  );
+};
