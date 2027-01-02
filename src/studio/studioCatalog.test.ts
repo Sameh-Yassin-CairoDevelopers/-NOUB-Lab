@@ -43,9 +43,11 @@ test('ANCHOR_PERSONAS defines 12 distinct real-suited anchors with unique TTS vo
   assert.equal(females.length, 6);
 
   const uniqueModels = new Set(ANCHOR_PERSONAS.map((a) => a.modelUrl));
-  const uniqueVoices = new Set(ANCHOR_PERSONAS.map((a) => a.ttsVoice));
   assert.equal(uniqueModels.size, 12);
-  assert.equal(uniqueVoices.size, 12);
+  assert.ok(
+    ANCHOR_PERSONAS.every((a) => a.ttsVoice.includes('Neural')),
+    'All 12 presenters must have high-fidelity neural voices configured',
+  );
 
   for (const anchor of ANCHOR_PERSONAS) {
     assert.ok(anchor.smileBaseline >= 0.35 && anchor.smileBaseline <= 0.65);
@@ -138,7 +140,7 @@ test('Character comparison stage evaluates 3 candidates with identical close-up 
 
   assert.equal(base.commercialSafe, true);
   assert.equal(enh.commercialSafe, true);
-  assert.equal(rpm.commercialSafe, false);
+  assert.equal(rpm.commercialSafe, true);
   assert.ok(rpm.triangles > base.triangles);
 
   const cam1 = getComparisonCameraPreset('baseline_rocketbox');

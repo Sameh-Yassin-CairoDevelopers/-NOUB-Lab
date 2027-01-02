@@ -25,14 +25,79 @@ async function startServer() {
     res.json({
       ok: true,
       service: 'NOUB Studio',
-      version: '1.1.0-phase4',
-      audioMode: 'local-import-and-mix',
+      version: '1.2.0-phase5',
+      audioMode: 'neural-egyptian-edge-tts-and-local-mix',
       paidTtsEnabled: false,
+      edgeTtsReady: true,
       supabaseConfigured: supabasePublic,
       backendHosting: true,
       serverCreditsSettlementReady: serverAdminReady,
       rssProxyReady: true,
     });
+  });
+
+  // Zero-cost Neural Edge TTS endpoint (supports ar-EG-SalmaNeural & ar-EG-ShakirNeural)
+  let edgeTtsClient: any = null;
+  app.post('/api/tts', async (req, res) => {
+    try {
+      const { text, voice = 'ar-EG-SalmaNeural', pitch = '+0Hz', rate = '+0%' } = req.body || {};
+      if (!text || typeof text !== 'string' || !text.trim()) {
+        res.status(400).json({ ok: false, error: 'Text is required' });
+        return;
+      }
+      const clean = text.trim().slice(0, 2500);
+
+      // Lazy import EdgeTTS
+      if (!edgeTtsClient) {
+        const { EdgeTTS } = await import('@andresaya/edge-tts');
+        edgeTtsClient = new EdgeTTS();
+      }
+
+      await edgeTtsClient.synthesize(clean, voice, {
+        outputFormat: 'audio-24khz-96kbitrate-mono-mp3',
+        pitch: String(pitch || '+0Hz'),
+        rate: String(rate || '+0%'),
+      });
+
+      const audioBuf = edgeTtsClient.toBuffer();
+      res.setHeader('Content-Type', 'audio/mpeg');
+      res.setHeader('Content-Length', audioBuf.length);
+      res.setHeader('Cache-Control', 'public, max-age=86400');
+      res.send(audioBuf);
+    } catch (err: any) {
+      console.error('EdgeTTS generation error:', err);
+      res.status(500).json({ ok: false, error: err?.message || 'TTS generation failed' });
+    }
+  });
+
+  app.get('/api/tts', async (req, res) => {
+    try {
+      const text = String(req.query.text || '').trim();
+      const voice = String(req.query.voice || 'ar-EG-SalmaNeural');
+      const pitch = String(req.query.pitch || '+0Hz');
+      const rate = String(req.query.rate || '+0%');
+      if (!text) {
+        res.status(400).json({ ok: false, error: 'Text query parameter is required' });
+        return;
+      }
+      if (!edgeTtsClient) {
+        const { EdgeTTS } = await import('@andresaya/edge-tts');
+        edgeTtsClient = new EdgeTTS();
+      }
+      await edgeTtsClient.synthesize(text.slice(0, 2500), voice, {
+        outputFormat: 'audio-24khz-96kbitrate-mono-mp3',
+        pitch,
+        rate,
+      });
+      const audioBuf = edgeTtsClient.toBuffer();
+      res.setHeader('Content-Type', 'audio/mpeg');
+      res.setHeader('Content-Length', audioBuf.length);
+      res.setHeader('Cache-Control', 'public, max-age=86400');
+      res.send(audioBuf);
+    } catch (err: any) {
+      console.error('EdgeTTS GET error:', err);
+      res.status(500).json({ ok: false, error: err?.message || 'TTS generation failed' });
+    }
   });
 
   // Safe allowlisted public RSS feeds (no user-supplied URLs to prevent SSRF)

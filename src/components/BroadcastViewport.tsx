@@ -29,6 +29,7 @@ import {
 } from '../studio/showCatalog';
 import { getAnchorPersona } from '../studio/anchorCatalog';
 import { broadcastAudio } from '../studio/audioEngine';
+import { voiceSynthesisService } from '../studio/voiceSynthesisService';
 import { getTransparentCutout, loadCutoutDataUrl } from '../studio/imageCutout';
 import {
   createCharacterComparisonStage,
@@ -87,6 +88,7 @@ export interface BroadcastViewportProps {
   slotC?: AnchorSlotConfig | null;
   activeSpeaker: AnchorSlot | null;
   activeSpeakerSlot?: 'A' | 'B' | 'C' | null;
+  isMouthSpeaking?: boolean;
   allowHeldProps?: boolean;
   speechProgress01: number;
   activeTimeline: VisemeKeyframe[] | null;
@@ -787,6 +789,7 @@ export const BroadcastViewport = React.forwardRef<BroadcastViewportHandle, Broad
       slotC = null,
       activeSpeaker,
       activeSpeakerSlot = null,
+      isMouthSpeaking = false,
       allowHeldProps = true,
       speechProgress01,
       activeTimeline,
@@ -888,6 +891,7 @@ export const BroadcastViewport = React.forwardRef<BroadcastViewportHandle, Broad
     const stateRef = useRef({
       activeSpeaker,
       activeSpeakerSlot,
+      isMouthSpeaking,
       allowHeldProps,
       speechProgress01,
       activeTimeline,
@@ -914,6 +918,7 @@ export const BroadcastViewport = React.forwardRef<BroadcastViewportHandle, Broad
     stateRef.current = {
       activeSpeaker,
       activeSpeakerSlot,
+      isMouthSpeaking,
       allowHeldProps,
       speechProgress01,
       activeTimeline,
@@ -1452,36 +1457,41 @@ export const BroadcastViewport = React.forwardRef<BroadcastViewportHandle, Broad
 
           const curSpeaker = st.activeSpeakerSlot ?? st.activeSpeaker;
           const allowProps = st.allowHeldProps !== false;
+          const isVocalizing = st.isMouthSpeaking === true;
+          const realAudioRms = voiceSynthesisService.getVoiceRmsAmplitude();
 
           anchorARef.current?.update(dt, elapsed, {
-            isSpeaking: curSpeaker === 'A',
-            partnerSpeaking: curSpeaker === 'B' || curSpeaker === 'C',
-            timeline: curSpeaker === 'A' ? st.activeTimeline : null,
+            isSpeaking: curSpeaker === 'A' && isVocalizing,
+            partnerSpeaking: (curSpeaker === 'B' || curSpeaker === 'C') && isVocalizing,
+            timeline: curSpeaker === 'A' && isVocalizing ? st.activeTimeline : null,
             progress01: curSpeaker === 'A' ? st.speechProgress01 : 0,
             lookAtPartnerYaw: 1,
             presenterDrivenMotion: st.presenterDrivenMotion,
             performanceState: st.performanceState,
             allowHeldProps: allowProps,
+            audioAmpBoost: curSpeaker === 'A' && isVocalizing ? realAudioRms : 0,
           });
           anchorBRef.current?.update(dt, elapsed, {
-            isSpeaking: curSpeaker === 'B',
-            partnerSpeaking: curSpeaker === 'A' || curSpeaker === 'C',
-            timeline: curSpeaker === 'B' ? st.activeTimeline : null,
+            isSpeaking: curSpeaker === 'B' && isVocalizing,
+            partnerSpeaking: (curSpeaker === 'A' || curSpeaker === 'C') && isVocalizing,
+            timeline: curSpeaker === 'B' && isVocalizing ? st.activeTimeline : null,
             progress01: curSpeaker === 'B' ? st.speechProgress01 : 0,
             lookAtPartnerYaw: -1,
             presenterDrivenMotion: st.presenterDrivenMotion,
             performanceState: st.performanceState,
             allowHeldProps: allowProps,
+            audioAmpBoost: curSpeaker === 'B' && isVocalizing ? realAudioRms : 0,
           });
           anchorCRef.current?.update(dt, elapsed, {
-            isSpeaking: curSpeaker === 'C',
-            partnerSpeaking: curSpeaker === 'A' || curSpeaker === 'B',
-            timeline: curSpeaker === 'C' ? st.activeTimeline : null,
+            isSpeaking: curSpeaker === 'C' && isVocalizing,
+            partnerSpeaking: (curSpeaker === 'A' || curSpeaker === 'B') && isVocalizing,
+            timeline: curSpeaker === 'C' && isVocalizing ? st.activeTimeline : null,
             progress01: curSpeaker === 'C' ? st.speechProgress01 : 0,
             lookAtPartnerYaw: -1,
             presenterDrivenMotion: st.presenterDrivenMotion,
             performanceState: st.performanceState,
             allowHeldProps: allowProps,
+            audioAmpBoost: curSpeaker === 'C' && isVocalizing ? realAudioRms : 0,
           });
         }
 

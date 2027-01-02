@@ -470,7 +470,7 @@ async function createRocketboxCandidate(
 }
 
 async function createRpmCandidate(maxAnisotropy: number): Promise<CandidateRigController> {
-  const gltf = await loadGltf(assetUrl('models/candidates/rpm-pro-sample.glb'));
+  const gltf = await loadGltf(assetUrl('models/presenters/presenter-f01.glb'));
   const root = new THREE.Group();
   root.name = 'candidate_rpm_stylized_pro';
   const model = SkeletonUtils.clone(gltf.scene);

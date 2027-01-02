@@ -102,6 +102,7 @@ import {
   updatePresetInCloud,
 } from './lib/studioRepository';
 import { broadcastAudio } from './studio/audioEngine';
+import { voiceSynthesisService } from './studio/voiceSynthesisService';
 import { buildVisemeTimeline, estimateSpeechDurationSec } from './studio/lipSyncEngine';
 import {
   applyStandardAutoDirection,
@@ -809,6 +810,7 @@ export function App() {
   const playbackRafRef = useRef<number | null>(null);
   const pauseTimerRef = useRef<number | null>(null);
   const stopAllSpeech = useCallback(() => {
+    voiceSynthesisService.stopCurrentVoice();
     broadcastAudio.stopCurrent();
     if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
       try {
@@ -861,6 +863,18 @@ export function App() {
         }
       } else if (speechEnabled && sfxVolume > 0.01) {
         broadcastAudio.playIntroChime();
+      }
+
+      if (speechEnabled && (type === 'ad_4b' || type === 'ad_lambada' || type === 'show_outro')) {
+        const vVoice = type === 'ad_lambada' ? 'ar-EG-SalmaNeural' : 'ar-EG-ShakirNeural';
+        voiceSynthesisService
+          .loadBeatAudio({ breakType: type, text: '', voiceId: vVoice })
+          .then((buf) => {
+            if (buf) {
+              voiceSynthesisService.playAudioBuffer(buf, `break-${type}`);
+            }
+          })
+          .catch(() => {});
       }
 
       const start = performance.now();
@@ -998,9 +1012,11 @@ export function App() {
 
     const startLipSyncLoop = (allowTimerEnd: boolean, realVoiceAudio: boolean) => {
       if (cancelled || advanced) return;
-      setIsVocalizing(true);
+      setIsVocalizing(realVoiceAudio);
       setIsMouthSpeaking(realVoiceAudio);
-      audioStudioRuntime.applyDucking(true, ducking);
+      if (realVoiceAudio) {
+        audioStudioRuntime.applyDucking(true, ducking);
+      }
       const startMs = performance.now();
       let charProgress = -1;
 
@@ -1027,47 +1043,91 @@ export function App() {
       };
     };
 
-    // During WebM capture (browser TTS isn't routed into MediaStream) or muted caption playback,
-    // still drive full lip-sync visemes, conversational gestures, and co-host listener reactions!
-    if (!speechEnabled || (isRecording && !recordWithMic)) {
-      startLipSyncLoop(true, true);
+    if (!speechEnabled) {
+      // STRICT INVARIANT: When speech is disabled/muted, jawOpen === 0 strictly!
+      // Do NOT simulate mouth movements!
+      setIsMouthSpeaking(false);
+      setIsVocalizing(false);
+      startLipSyncLoop(true, false);
     } else {
-      let pushCharProgress: ((p: number) => void) | undefined;
-      let startedSpeech = false;
+      let isStopped = false;
+      const targetVoice =
+        linePersona.ttsVoice ||
+        (linePersona.gender === 'female' ? 'ar-EG-SalmaNeural' : 'ar-EG-ShakirNeural');
 
-      speechHandle = broadcastAudio.speakBrowser({
-        text: activeBeat.text,
-        lang: hasArabic ? 'ar' : 'en',
-        gender: linePersona.gender,
-        pitch: linePersona.voicePitch,
-        rate: effectiveRate,
-        onStart: () => {
-          if (cancelled || startedSpeech) return;
-          startedSpeech = true;
-          pushCharProgress = startLipSyncLoop(false, true);
-        },
-        onBoundaryProgress: (p) => {
-          if (cancelled) return;
-          if (!startedSpeech) {
-            startedSpeech = true;
-            pushCharProgress = startLipSyncLoop(false, true);
+      voiceSynthesisService
+        .loadBeatAudio({
+          demoId: activeDemoId ?? undefined,
+          segIdx: activeSegIdx,
+          beatIdx: activeBeatIdx,
+          text: activeBeat.text,
+          voiceId: targetVoice,
+          rate: `${Math.round((effectiveRate - 1.0) * 100)}%`,
+        })
+        .then((buffer) => {
+          if (cancelled || isStopped || advanced) return;
+          if (buffer) {
+            setIsVocalizing(true);
+            setIsMouthSpeaking(true);
+            audioStudioRuntime.applyDucking(true, ducking);
+            const voicePlay = voiceSynthesisService.playAudioBuffer(
+              buffer,
+              activeBeat.id,
+              (p) => {
+                if (cancelled || isStopped || advanced) return;
+                setSpeechProgress01(p);
+                checkMidCut(p);
+              },
+              () => {
+                if (cancelled || isStopped || advanced) return;
+                advanceAfterPause();
+              },
+            );
+            speechHandle = {
+              stop: () => {
+                isStopped = true;
+                voicePlay.stop();
+              },
+            };
+          } else {
+            // Fallback to browser speech if audio buffer unavailable
+            speechHandle = broadcastAudio.speakBrowser({
+              text: activeBeat.text,
+              lang: hasArabic ? 'ar' : 'en',
+              gender: linePersona.gender,
+              pitch: linePersona.voicePitch,
+              rate: effectiveRate,
+              onStart: () => {
+                if (cancelled || isStopped || advanced) return;
+                setIsMouthSpeaking(true);
+                startLipSyncLoop(false, true);
+              },
+              onBoundaryProgress: (p) => {
+                if (cancelled || isStopped || advanced) return;
+                setSpeechProgress01(p);
+                checkMidCut(p);
+              },
+              onEnd: () => {
+                if (cancelled || isStopped || advanced) return;
+                advanceAfterPause();
+              },
+              onUnavailable: () => {
+                if (cancelled || isStopped || advanced) return;
+                // STRICT INVARIANT: If speech fails/unavailable, mouth is strictly closed!
+                startLipSyncLoop(true, false);
+              },
+            });
           }
-          pushCharProgress?.(p);
-        },
-        onEnd: () => {
-          if (cancelled) return;
-          advanceAfterPause();
-        },
-        onUnavailable: () => {
-          if (cancelled || startedSpeech) return;
-          startedSpeech = true;
-          startLipSyncLoop(true, true);
-        },
-      });
+        })
+        .catch(() => {
+          if (cancelled || isStopped || advanced) return;
+          startLipSyncLoop(true, false);
+        });
     }
 
     return () => {
       cancelled = true;
+      voiceSynthesisService.stopCurrentVoice();
       speechHandle?.stop();
       stopAllSpeech();
       setIsVocalizing(false);
@@ -1120,24 +1180,42 @@ export function App() {
         : `Hello, I am ${p.nameEn} reporting live from NOUB Studio.`;
       setPreviewingVoiceId(personaId);
 
-      broadcastAudio.speakBrowser({
-        text: sampleText,
-        lang: isAr ? 'ar' : 'en',
-        gender: p.gender,
-        pitch: p.voicePitch,
-        rate: p.voiceRate,
-        onStart: () => {},
-        onBoundaryProgress: () => {},
-        onEnd: () => setPreviewingVoiceId(null),
-        onUnavailable: () => {
+      const targetVoice =
+        p.ttsVoice || (p.gender === 'female' ? 'ar-EG-SalmaNeural' : 'ar-EG-ShakirNeural');
+      voiceSynthesisService
+        .loadBeatAudio({ text: sampleText, voiceId: targetVoice })
+        .then((buf) => {
+          if (buf) {
+            voiceSynthesisService.playAudioBuffer(
+              buf,
+              `preview-${personaId}`,
+              undefined,
+              () => setPreviewingVoiceId(null),
+            );
+          } else {
+            broadcastAudio.speakBrowser({
+              text: sampleText,
+              lang: isAr ? 'ar' : 'en',
+              gender: p.gender,
+              pitch: p.voicePitch,
+              rate: p.voiceRate,
+              onStart: () => {},
+              onBoundaryProgress: () => {},
+              onEnd: () => setPreviewingVoiceId(null),
+              onUnavailable: () => {
+                setPreviewingVoiceId(null);
+                notify(
+                  isAr
+                    ? 'متصفحك لا يحتوي على أصوات عربية مثبتة أو تم كتم الصوت'
+                    : 'No browser speech voice found — check system speech settings',
+                );
+              },
+            });
+          }
+        })
+        .catch(() => {
           setPreviewingVoiceId(null);
-          notify(
-            isAr
-              ? 'متصفحك لا يحتوي على أصوات عربية مثبتة أو تم كتم الصوت'
-              : 'No browser speech voice found — check system speech settings',
-          );
-        },
-      });
+        });
     },
     [isAr, notify],
   );
@@ -2560,6 +2638,7 @@ export function App() {
         slotC={slotC}
         activeSpeaker={activeSpeaker}
         activeSpeakerSlot={activeSpeakerSlot}
+        isMouthSpeaking={isMouthSpeaking}
         allowHeldProps={allowHeldProps}
         speechProgress01={speechProgress01}
         activeTimeline={activeTimeline}
